@@ -1,0 +1,425 @@
+import type { LevelDefinition } from '../types';
+
+/**
+ * World 1 - Level 2: "Streaming Nights" (960x540 HD logic, 1920x1080 Retina, 32x32 tile grid)
+ *
+ * Struttura a 4 atti:
+ * - Atto I: "Buffer & Play" — barre streaming al neon, Tartaruga-Guscio, Drone e primo Lanciatore.
+ * - Atto II: "Canali Sincronizzati" — pedane mobili sincrone, muro segreto di Matteo (Souvenir #1) e ponte di Gloria.
+ * - Atto III: "Notifiche in Ritardo" — torre con torrette (accucciati o jam con Gloria), ascensore e Souvenir #2.
+ * - Atto IV: "Ultimo Episodio" — sequenza ritmica su Chat-Bubble & Streaming Bar, Souvenir #3 e Journey Star.
+ */
+export const WORLD1_LEVEL2: LevelDefinition = {
+  id: 'world1_level2',
+  worldId: 1,
+  code: '1-2',
+  name: 'Streaming Nights',
+  italianSubtitle: 'Capitolo 1 · Episodi a distanza tra chat e schermi accesi',
+  width: 6720,
+  height: 864,
+  spawn: { x: 144, y: 676 },
+  journeyStar: { x: 6560, y: 416 },
+  skyColors: {
+    top: 0x0b0f2a,
+    bottom: 0x262458,
+  },
+  platforms: [
+    // --- ACT I: Buffer & Play ---
+    { x: 0, y: 736, width: 576, height: 128, tileIndex: 0, fillTileIndex: 1 },
+    { x: 352, y: 544, width: 128, height: 32, tileIndex: 4, oneWay: true },
+    { x: 672, y: 672, width: 160, height: 32, tileIndex: 4, oneWay: true },
+    { x: 928, y: 608, width: 160, height: 32, tileIndex: 3, oneWay: true },
+    { x: 1184, y: 704, width: 512, height: 160, tileIndex: 0, fillTileIndex: 1 },
+    { x: 1312, y: 576, width: 160, height: 32, tileIndex: 4, oneWay: true },
+
+    // --- ACT II: Canali Sincronizzati ---
+    { x: 2048, y: 672, width: 544, height: 192, tileIndex: 0, fillTileIndex: 1 },
+    // Ledge leading to Matteo's secret streaming room
+    { x: 2048, y: 576, width: 128, height: 32, tileIndex: 5, oneWay: true },
+    // Secret room floor behind cracked wall (x: 2176..2208)
+    { x: 2208, y: 576, width: 192, height: 32, tileIndex: 4 },
+    // Ceiling above secret room
+    { x: 2176, y: 448, width: 224, height: 32, tileIndex: 0 },
+    // Bridge terminal rooftop (Gloria Mechanism #1)
+    { x: 2720, y: 608, width: 320, height: 256, tileIndex: 0, fillTileIndex: 1 },
+    // Lower backup stepping beams under Gloria's holographic bridge (x: 3040..3360)
+    { x: 3072, y: 736, width: 96, height: 32, tileIndex: 5 },
+    { x: 3232, y: 704, width: 96, height: 32, tileIndex: 5 },
+
+    // --- ACT III: Notifiche in Ritardo ---
+    { x: 3360, y: 608, width: 480, height: 256, tileIndex: 0, fillTileIndex: 1 },
+    { x: 3456, y: 480, width: 128, height: 32, tileIndex: 3, oneWay: true },
+    { x: 3648, y: 416, width: 160, height: 32, tileIndex: 4, oneWay: true },
+    // Mid-level tower & upper balcony for Souvenir #2
+    { x: 3968, y: 640, width: 512, height: 224, tileIndex: 0, fillTileIndex: 1 },
+    { x: 4032, y: 512, width: 128, height: 32, tileIndex: 3, oneWay: true },
+    { x: 4224, y: 416, width: 192, height: 32, tileIndex: 4, oneWay: true },
+    { x: 4448, y: 320, width: 160, height: 32, tileIndex: 3, oneWay: true },
+    // Rooftop before checkpoint 2
+    { x: 4640, y: 608, width: 416, height: 256, tileIndex: 0, fillTileIndex: 1 },
+
+    // --- ACT IV: Ultimo Episodio della Notte ---
+    { x: 5408, y: 576, width: 352, height: 288, tileIndex: 0, fillTileIndex: 1 },
+    // High secret-feel ledge for Souvenir #3
+    { x: 5440, y: 448, width: 128, height: 32, tileIndex: 4, oneWay: true },
+    { x: 5600, y: 352, width: 160, height: 32, tileIndex: 3, oneWay: true },
+    // Rhythm dash across glowing bars & chat bubbles
+    { x: 5856, y: 544, width: 128, height: 32, tileIndex: 4, oneWay: true },
+    { x: 6048, y: 480, width: 128, height: 32, tileIndex: 3, oneWay: true },
+    { x: 6240, y: 512, width: 128, height: 32, tileIndex: 4, oneWay: true },
+    // Final terrace & Journey Star
+    { x: 6400, y: 480, width: 320, height: 384, tileIndex: 0, fillTileIndex: 1 },
+  ],
+  movingPlatforms: [
+    {
+      id: 'stream_night_1',
+      x: 1760,
+      y: 672,
+      width: 128,
+      height: 32,
+      tileIndex: 4,
+      axis: 'x',
+      min: 1728,
+      max: 1920,
+      speed: 125,
+    },
+    {
+      id: 'stream_night_2',
+      x: 2592,
+      y: 640,
+      width: 96,
+      height: 32,
+      tileIndex: 4,
+      axis: 'y',
+      min: 544,
+      max: 688,
+      speed: 108,
+    },
+    {
+      id: 'stream_night_3',
+      x: 5152,
+      y: 608,
+      width: 128,
+      height: 32,
+      tileIndex: 4,
+      axis: 'x',
+      min: 5120,
+      max: 5280,
+      speed: 136,
+    },
+  ],
+  interactiveBlocks: [
+    { id: 'blk_12_coin1', x: 256, y: 608, reward: 'coin' },
+    { id: 'blk_12_shield1', x: 288, y: 608, reward: 'shield' },
+    { id: 'blk_12_multi1', x: 1376, y: 448, reward: 'multi_coin', coinCount: 5 },
+    { id: 'blk_12_hidden1', x: 2432, y: 544, reward: 'heart', hidden: true },
+    { id: 'blk_12_coin2', x: 2848, y: 480, reward: 'coin' },
+    { id: 'blk_12_shield2', x: 3680, y: 288, reward: 'shield' },
+    { id: 'blk_12_hidden2', x: 4288, y: 288, reward: 'multi_coin', coinCount: 5, hidden: true },
+    { id: 'blk_12_heart2', x: 4896, y: 480, reward: 'heart' },
+    { id: 'blk_12_shield3', x: 5504, y: 448, reward: 'shield' },
+  ],
+  hazards: [
+    { x: 1472, y: 672, width: 64, height: 32, tileIndex: 8 },
+    { x: 4160, y: 608, width: 64, height: 32, tileIndex: 8 },
+    { x: 4800, y: 576, width: 64, height: 32, tileIndex: 8 },
+  ],
+  enemies: [
+    {
+      id: 'l2_turtle_1',
+      kind: 'shell_turtle',
+      x: 448,
+      y: 700,
+      patrolMinX: 336,
+      patrolMaxX: 544,
+      speed: 96,
+      facing: -1,
+    },
+    {
+      id: 'l2_drone_1',
+      kind: 'lag_drone',
+      x: 848,
+      y: 520,
+      patrolMinX: 704,
+      patrolMaxX: 1024,
+      speed: 124,
+    },
+    {
+      id: 'l2_turtle_2',
+      kind: 'shell_turtle',
+      x: 1280,
+      y: 668,
+      patrolMinX: 1200,
+      patrolMaxX: 1440,
+      speed: 104,
+      facing: 1,
+    },
+    {
+      id: 'l2_thrower_1',
+      kind: 'thrower',
+      x: 1600,
+      y: 664,
+      patrolMinX: 1552,
+      patrolMaxX: 1664,
+      speed: 68,
+      facing: -1,
+      fireIntervalMs: 2250,
+    },
+    {
+      id: 'l2_turtle_3',
+      kind: 'shell_turtle',
+      x: 2272,
+      y: 636,
+      patrolMinX: 2112,
+      patrolMaxX: 2496,
+      speed: 106,
+      facing: -1,
+    },
+    {
+      id: 'l2_turret_1',
+      kind: 'turret',
+      x: 2944,
+      y: 568,
+      patrolMinX: 2944,
+      patrolMaxX: 2944,
+      speed: 0,
+      facing: -1,
+      fireIntervalMs: 2350,
+      initialDelayMs: 900,
+    },
+    {
+      id: 'l2_drone_2',
+      kind: 'lag_drone',
+      x: 3200,
+      y: 492,
+      patrolMinX: 3072,
+      patrolMaxX: 3328,
+      speed: 132,
+    },
+    {
+      id: 'l2_turtle_4',
+      kind: 'shell_turtle',
+      x: 3520,
+      y: 572,
+      patrolMinX: 3408,
+      patrolMaxX: 3680,
+      speed: 112,
+      facing: 1,
+    },
+    {
+      id: 'l2_turret_2',
+      kind: 'turret',
+      x: 3792,
+      y: 568,
+      patrolMinX: 3792,
+      patrolMaxX: 3792,
+      speed: 0,
+      facing: -1,
+      fireIntervalMs: 2200,
+      initialDelayMs: 650,
+    },
+    {
+      id: 'l2_thrower_2',
+      kind: 'thrower',
+      x: 4320,
+      y: 600,
+      patrolMinX: 4256,
+      patrolMaxX: 4448,
+      speed: 74,
+      facing: -1,
+      fireIntervalMs: 2150,
+    },
+    {
+      id: 'l2_drone_3',
+      kind: 'lag_drone',
+      x: 4512,
+      y: 260,
+      patrolMinX: 4432,
+      patrolMaxX: 4608,
+      speed: 120,
+    },
+    {
+      id: 'l2_turtle_5',
+      kind: 'shell_turtle',
+      x: 4720,
+      y: 572,
+      patrolMinX: 4656,
+      patrolMaxX: 4784,
+      speed: 108,
+      facing: 1,
+    },
+    {
+      id: 'l2_turret_3',
+      kind: 'turret',
+      x: 5472,
+      y: 536,
+      patrolMinX: 5472,
+      patrolMaxX: 5472,
+      speed: 0,
+      facing: -1,
+      fireIntervalMs: 2300,
+      initialDelayMs: 700,
+    },
+    {
+      id: 'l2_drone_4',
+      kind: 'lag_drone',
+      x: 5968,
+      y: 416,
+      patrolMinX: 5840,
+      patrolMaxX: 6256,
+      speed: 142,
+    },
+    {
+      id: 'l2_thrower_3',
+      kind: 'thrower',
+      x: 6464,
+      y: 440,
+      patrolMinX: 6416,
+      patrolMaxX: 6512,
+      speed: 58,
+      facing: -1,
+      fireIntervalMs: 2400,
+    },
+  ],
+  collectibles: [
+    // Act I
+    { id: 'l2_c1', kind: 'coin', x: 384, y: 496 },
+    { id: 'l2_c2', kind: 'coin', x: 432, y: 496 },
+    { id: 'l2_c3', kind: 'coin', x: 736, y: 624 },
+    { id: 'l2_c4', kind: 'coin', x: 784, y: 624 },
+    { id: 'l2_c5', kind: 'coin', x: 992, y: 560 },
+    { id: 'l2_c6', kind: 'coin', x: 1360, y: 528 },
+    { id: 'l2_c7', kind: 'coin', x: 1408, y: 528 },
+    { id: 'l2_c8', kind: 'coin', x: 1824, y: 608 },
+
+    // Act II + Souvenir #1
+    { id: 'l2_c9', kind: 'coin', x: 2256, y: 528 },
+    { id: 'l2_c10', kind: 'coin', x: 2352, y: 528 },
+    {
+      id: 'souvenir_watchlist',
+      kind: 'souvenir',
+      x: 2304,
+      y: 528,
+      title: 'La Lista Infinita di Serie TV',
+      description:
+        'Tra un episodio e l’altro il tempo volava. [TODO_PERSONALIZE: titolo della vostra serie/film del cuore]',
+    },
+    { id: 'l2_c11', kind: 'coin', x: 2640, y: 544 },
+    { id: 'l2_c12', kind: 'coin', x: 3136, y: 560 },
+    { id: 'l2_c13', kind: 'coin', x: 3200, y: 560 },
+    { id: 'l2_c14', kind: 'coin', x: 3264, y: 560 },
+
+    // Act III + Souvenir #2
+    { id: 'l2_c15', kind: 'coin', x: 3504, y: 432 },
+    { id: 'l2_c16', kind: 'coin', x: 3712, y: 368 },
+    { id: 'l2_c17', kind: 'coin', x: 4080, y: 464 },
+    { id: 'l2_c18', kind: 'coin', x: 4304, y: 368 },
+    {
+      id: 'souvenir_videocall',
+      kind: 'souvenir',
+      x: 4528,
+      y: 272,
+      title: 'Chiamata Fino alle Tre',
+      description:
+        'Anche quando l’episodio finiva, nessuno aveva voglia di riattaccare. [TODO_PERSONALIZE: aneddoto videochiamata]',
+    },
+    { id: 'l2_heart_1', kind: 'heart', x: 4688, y: 560 },
+
+    // Act IV + Souvenir #3
+    { id: 'l2_c19', kind: 'coin', x: 5216, y: 544 },
+    { id: 'l2_c20', kind: 'coin', x: 5488, y: 400 },
+    {
+      id: 'souvenir_popcorn_midnight',
+      kind: 'souvenir',
+      x: 5680,
+      y: 304,
+      title: 'Snack di Mezzanotte',
+      description:
+        'La regola d’oro di ogni serata streaming. [TODO_PERSONALIZE: vostro snack/dolce tipico]',
+    },
+    { id: 'l2_c21', kind: 'coin', x: 5904, y: 496 },
+    { id: 'l2_c22', kind: 'coin', x: 6096, y: 432 },
+    { id: 'l2_c23', kind: 'coin', x: 6288, y: 464 },
+  ],
+  secretZones: [
+    {
+      id: 'secret_watchlist_room',
+      wallX: 2176,
+      wallY: 480,
+      wallWidth: 32,
+      wallHeight: 96,
+      tileIndex: 6,
+      hintText: 'Muro crepato dietro la scala! Usa Matteo [E] per aprirlo.',
+      revealMessage: 'Matteo ha trovato la stanza segreta dello streaming!',
+    },
+  ],
+  mechanisms: [
+    {
+      id: 'sync_stream_bridge',
+      terminalX: 2880,
+      terminalY: 576,
+      bridgeX: 3040,
+      bridgeY: 608,
+      bridgeWidth: 320,
+      bridgeHeight: 32,
+      activateMessage: 'Gloria ha stabilizzato lo streaming! Ponte olografico pronto.',
+    },
+  ],
+  signposts: [
+    {
+      x: 224,
+      y: 704,
+      speaker: 'Gloria',
+      text: 'Premi GIÙ [S / ↓] vicino alle torrette per schivare i colpi, oppure usa la mia strategia [E]!',
+    },
+    {
+      x: 2096,
+      y: 640,
+      speaker: 'Matteo',
+      text: 'Sento odore di popcorn dietro quel muro lassù... provo con [E]!',
+    },
+    {
+      x: 4960,
+      y: 576,
+      speaker: 'Narratore',
+      text: 'Ultimo episodio della serata: supera le barre al neon e raggiungi la Journey Star!',
+    },
+  ],
+  checkpoints: [
+    { id: 'l2_cp_1', x: 2752, y: 576 },
+    { id: 'l2_cp_2', x: 4992, y: 576 },
+  ],
+  introDialogue: [
+    {
+      speaker: 'Matteo',
+      portrait: 'matteo',
+      emotion: 'happy',
+      text: 'Stasera maratona sincronizzata: premiamo play allo stesso secondo!',
+    },
+    {
+      speaker: 'Gloria',
+      portrait: 'gloria',
+      emotion: 'ironic',
+      text: 'Basta che non ti addormenti a metà puntata come l’altra volta...',
+    },
+    {
+      speaker: 'Narratore',
+      portrait: 'narrator',
+      text: 'Tra barre luminose e segnali incerti, continuate a tenervi compagnia fino all’alba.',
+    },
+  ],
+  outroDialogue: [
+    {
+      speaker: 'Gloria',
+      portrait: 'gloria',
+      emotion: 'happy',
+      text: 'Altro episodio completato! E guarda: fuori sta iniziando a schiarire.',
+    },
+    {
+      speaker: 'Matteo',
+      portrait: 'matteo',
+      emotion: 'determined',
+      text: 'Ancora un ultimo passo e potremo finalmente vederci dal vivo. [TODO_PERSONALIZE: frase serata streaming]',
+    },
+  ],
+};

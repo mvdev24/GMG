@@ -1,0 +1,97 @@
+{
+  "compressionlevel": -1,
+  "height": 27,
+  "infinite": false,
+  "layers": [
+    {
+      "id": 1,
+      "name": "Objects",
+      "type": "objectgroup",
+      "visible": true,
+      "opacity": 1,
+      "x": 0,
+      "y": 0,
+      "objects": [
+        {
+          "id": 1,
+          "name": "PlayerSpawn",
+          "type": "spawn",
+          "x": 144,
+          "y": 676,
+          "width": 48,
+          "height": 48
+        },
+        {
+          "id": 2,
+          "name": "Souvenir_Streaming",
+          "type": "souvenir",
+          "x": 2368,
+          "y": 496,
+          "width": 32,
+          "height": 32
+        },
+        {
+          "id": 3,
+          "name": "Mechanism_SyncBridge",
+          "type": "mechanism",
+          "x": 3328,
+          "y": 544,
+          "width": 32,
+          "height": 32
+        },
+        {
+          "id": 4,
+          "name": "Souvenir_FirstMessage",
+          "type": "souvenir",
+          "x": 4144,
+          "y": 320,
+          "width": 32,
+          "height": 32
+        },
+        {
+          "id": 5,
+          "name": "Souvenir_Calendar",
+          "type": "souvenir",
+          "x": 5472,
+          "y": 320,
+          "width": 32,
+          "height": 32
+        },
+        {
+          "id": 6,
+          "name": "JourneyStar",
+          "type": "journey_star",
+          "x": 6224,
+          "y": 428,
+          "width": 48,
+          "height": 48
+        }
+      ]
+    }
+  ],
+  "nextlayerid": 2,
+  "nextobjectid": 7,
+  "orientation": "orthogonal",
+  "renderorder": "right-down",
+  "tiledversion": "1.10.2",
+  "tileheight": 32,
+  "tilesets": [
+    {
+      "columns": 16,
+      "firstgid": 1,
+      "image": "../assets/worlds/world1_tiles.png",
+      "imageheight": 32,
+      "imagewidth": 512,
+      "margin": 0,
+      "name": "world1_tiles",
+      "spacing": 0,
+      "tilecount": 16,
+      "tileheight": 32,
+      "tilewidth": 32
+    }
+  ],
+  "tilewidth": 32,
+  "type": "map",
+  "version": "1.10",
+  "width": 200
+}

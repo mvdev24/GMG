@@ -1,0 +1,25 @@
+{
+  "name": "our-journey",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Our Journey – Two Players, One Story: 16-bit pixel-art 2D platformer built with Phaser 3, TypeScript, and Vite.",
+  "type": "module",
+  "scripts": {
+    "generate:assets": "node scripts/generate-pixel-assets.mjs",
+    "generate:world-assets": "node scripts/generate-world-assets.mjs",
+    "process:art": "node scripts/process-ai-art.mjs",
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "phaser": "^3.80.1"
+  },
+  "devDependencies": {
+    "sharp": "^0.35.5",
+    "typescript": "^5.6.3",
+    "vite": "^5.4.10",
+    "vitest": "^2.1.4"
+  }
+}
