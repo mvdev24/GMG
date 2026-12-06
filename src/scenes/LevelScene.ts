@@ -9,6 +9,7 @@ import { isDebugUnlockAll } from '@/core/DebugTools';
 import { EventBus } from '@/core/EventBus';
 import {
   ABILITY_LIST,
+  BREAKER_SMASH_ENEMY_RADIUS,
   computeTacticalTimeScale,
   formatCharacterHudAbilityHint,
   getAbilitiesUnlockedForWorlds,
@@ -22,6 +23,8 @@ import { WORLD1_LEVEL3 } from '@/data/levels/world1_level3';
 import { WORLD2_LEVEL1 } from '@/data/levels/world2_level1';
 import { WORLD2_LEVEL2 } from '@/data/levels/world2_level2';
 import { WORLD2_LEVEL3 } from '@/data/levels/world2_level3';
+import { WORLD3_LEVEL1 } from '@/data/levels/world3_level1';
+import { WORLD3_LEVEL2 } from '@/data/levels/world3_level2';
 import type {
   AbilityId,
   ActivePowerUpKind,
@@ -50,6 +53,7 @@ import {
   registerComboHit,
   resetComboState,
 } from '@/systems/ComboSystem';
+import { ConstructionController } from '@/systems/ConstructionController';
 import { EnvironmentController } from '@/systems/EnvironmentController';
 import { InputSystem } from '@/systems/InputSystem';
 import { InteractiveBlocksController } from '@/systems/InteractiveBlocksController';
@@ -99,10 +103,14 @@ export const LEVELS_REGISTRY: Record<string, LevelDefinition> = {
   world2_level1: WORLD2_LEVEL1,
   world2_level2: WORLD2_LEVEL2,
   world2_level3: WORLD2_LEVEL3,
+  world3_level1: WORLD3_LEVEL1,
+  world3_level2: WORLD3_LEVEL2,
 };
 
 export function getWorldTilesetKey(worldId: number): string {
-  return worldId === 2 ? 'world2_tiles' : 'world1_tiles';
+  if (worldId === 3) return 'world3_tiles';
+  if (worldId === 2) return 'world2_tiles';
+  return 'world1_tiles';
 }
 
 export class LevelScene extends Phaser.Scene {
@@ -118,6 +126,7 @@ export class LevelScene extends Phaser.Scene {
   private atmosphere!: AtmosphereSystem;
   private projectiles!: ProjectileManager;
   private environment!: EnvironmentController;
+  private construction!: ConstructionController;
   private blocks!: InteractiveBlocksController;
   private collectibles!: CollectiblesController;
   private secrets!: SecretsController;
@@ -135,6 +144,7 @@ export class LevelScene extends Phaser.Scene {
 
   private tacticalMapUntil = 0;
   private wasTacticalMapActive = false;
+  private wasBlueprintHudActive = false;
   private abilityFlashUntil = 0;
   private abilityFlashDuration = 700;
   private abilityFlashLabel = '';
@@ -177,6 +187,7 @@ export class LevelScene extends Phaser.Scene {
     this.relaxMode = false;
     this.tacticalMapUntil = 0;
     this.wasTacticalMapActive = false;
+    this.wasBlueprintHudActive = false;
     this.abilityFlashUntil = 0;
     this.wasAbilityFlashActive = false;
     this.wasPowerUpHudActive = false;
@@ -228,6 +239,7 @@ export class LevelScene extends Phaser.Scene {
     };
 
     this.environment = new EnvironmentController(ctx);
+    this.construction = new ConstructionController(ctx, this.solidBodies);
     this.blocks = new InteractiveBlocksController(ctx, (kind) =>
       this.handleActivePowerUpCollected(kind),
     );
@@ -249,6 +261,7 @@ export class LevelScene extends Phaser.Scene {
       levelDef: this.levelDef,
       projectiles: this.projectiles,
       environment: this.environment,
+      construction: this.construction,
       blocks: this.blocks,
       secrets: this.secrets,
       getEnemies: () => this.enemies,
@@ -257,6 +270,7 @@ export class LevelScene extends Phaser.Scene {
     this.geometry.buildPlatforms();
     this.buildMovingPlatforms();
     this.environment.buildCrumblingPlatforms();
+    this.construction.buildBreakableBlocks();
     this.secrets.buildAll();
 
     // Instantiate Player BEFORE any method registering overlaps against this.player.sprite
@@ -332,6 +346,28 @@ export class LevelScene extends Phaser.Scene {
             description:
               'Matteo: Doppio Salto (salta di nuovo a mezz’aria) · Gloria: Mappa Tattica ([E] rallenta e rivela trappole/segreti per 3s)',
             accentHex: 0xffd166,
+          });
+        }
+      });
+    } else if (this.levelDef.id === 'world3_level1') {
+      this.time.delayedCall(600, () => {
+        if (!this.isCompleted) {
+          EventBus.emit('ability:toast', {
+            title: '✦ NUOVE ABILITÀ ATTIVE · MONDO 3',
+            description:
+              'Matteo: Martello da Cantiere ([E] spacca muri fragili e sbalza nemici) · Gloria: Blocco Progetto ([E] piazza piattaforma blueprint 5.5s)',
+            accentHex: 0xff9f43,
+          });
+        }
+      });
+    } else if (this.levelDef.id === 'world3_level2') {
+      this.time.delayedCall(600, () => {
+        if (!this.isCompleted) {
+          EventBus.emit('ability:toast', {
+            title: '✦ BLOCCO PROGETTO DI GLORIA',
+            description:
+              'Premi [E] / ABILITÀ con Gloria lontano dai terminali per piazzare un appoggio blueprint a mezz’aria (5.5s, max 1 attivo)!',
+            accentHex: 0x48c6ff,
           });
         }
       });
@@ -477,6 +513,7 @@ export class LevelScene extends Phaser.Scene {
     this.projectiles.update(time, dtSec, slowZone);
 
     this.environment.update(time);
+    this.construction.update(time);
     this.updateTacticalMapAndAbilityHud(time);
     this.emitPowerUpStatus(time, false);
     this.secrets.checkSignpostProximity(time);
@@ -520,15 +557,19 @@ export class LevelScene extends Phaser.Scene {
       }
 
       const glowColor =
-        this.levelDef.worldId === 2
-          ? mp.tileIndex === 4 || mp.tileIndex === 3
-            ? 0xffbe55
+        this.levelDef.worldId === 3
+          ? mp.tileIndex === 4
+            ? 0xffb852
             : 0
-          : mp.tileIndex === 4
-            ? 0xff4cd8
-            : mp.tileIndex === 3
-              ? 0x49d4ff
-              : 0;
+          : this.levelDef.worldId === 2
+            ? mp.tileIndex === 4 || mp.tileIndex === 3
+              ? 0xffbe55
+              : 0
+            : mp.tileIndex === 4
+              ? 0xff4cd8
+              : mp.tileIndex === 3
+                ? 0x49d4ff
+                : 0;
       const glow =
         glowColor !== 0
           ? this.atmosphere.addSoftGlow(
@@ -858,6 +899,7 @@ export class LevelScene extends Phaser.Scene {
     this.physics.add.collider(this.player.sprite, this.solidBodies);
     this.physics.add.collider(this.player.sprite, this.oneWayBodies);
     this.physics.add.collider(this.player.sprite, this.environment.timedPlatformBodies);
+    this.physics.add.collider(this.player.sprite, this.construction.blueprintBodies);
     this.environment.setupCrumblingCollider();
 
     const movingZones = this.movingPlatforms.map((mp) => mp.zone);
@@ -963,7 +1005,13 @@ export class LevelScene extends Phaser.Scene {
     this.atmosphere.emitAbilityBurst(
       ev.x,
       ev.y,
-      ev.tacticalMapActivated ? 0xffd166 : this.player.stats.accentHex,
+      ev.breakerSmashActivated
+        ? 0xff9f43
+        : ev.blueprintBlockUnlocked
+          ? 0x48c6ff
+          : ev.tacticalMapActivated
+            ? 0xffd166
+            : this.player.stats.accentHex,
     );
 
     if (ev.tacticalMapActivated) {
@@ -972,13 +1020,18 @@ export class LevelScene extends Phaser.Scene {
       this.player.triggerPersonalityPose('point', now);
       EventBus.emit('ability:status', {
         active: true,
-        label: 'MAPPA TATTICA',
+        label: ev.blueprintBlockUnlocked ? 'MAPPA + BLOCCO' : 'MAPPA TATTICA',
         remainingMs: TACTICAL_MAP_DURATION_MS,
         totalMs: TACTICAL_MAP_DURATION_MS,
         accentHex: 0xffd166,
       });
     } else if (ev.characterId === 'matteo') {
-      this.triggerAbilityFlash('IMPULSO ESPLORATORE', 750, 0x48a89f, now);
+      this.triggerAbilityFlash(
+        ev.breakerSmashActivated ? 'MARTELLO DA CANTIERE' : 'IMPULSO ESPLORATORE',
+        750,
+        ev.breakerSmashActivated ? 0xff9f43 : 0x48a89f,
+        now,
+      );
     } else {
       this.triggerAbilityFlash('CONNESSIONE STRATEGICA', 750, 0xf57693, now);
     }
@@ -989,13 +1042,47 @@ export class LevelScene extends Phaser.Scene {
     // Muri segreti (Matteo) & terminali/ponti (Gloria)
     const gloriaActivatedMechanism = this.secrets.handleAbilityPulse(ev);
 
-    // Matteo rivela anche i blocchi `?` nascosti
+    // Matteo rivela blocchi `?` nascosti + Martello da Cantiere (`breaker_smash`)
     if (ev.characterId === 'matteo') {
       this.blocks.revealHiddenBlocksInRange(ev.x, ev.y, ev.radius);
+
+      const breakResult = this.construction.tryBreakBlocks(ev);
+      if (breakResult.brokenCount > 0) {
+        this.triggerHitStop(36);
+        this.cameras.main.shake(75, 0.0045);
+        this.emitHudState();
+      }
+
+      if (ev.breakerSmashActivated) {
+        const swingCenterX = ev.x + ev.facing * 42;
+        let smashedEnemies = 0;
+        for (const enemy of this.enemies) {
+          if (!enemy.alive) continue;
+          const dist = Phaser.Math.Distance.Between(
+            swingCenterX,
+            ev.y,
+            enemy.sprite.x,
+            enemy.sprite.y,
+          );
+          if (dist <= BREAKER_SMASH_ENEMY_RADIUS) {
+            const smashRes = enemy.handleHammerSmash(ev.x, now);
+            if (smashRes.hit) {
+              smashedEnemies++;
+              this.spawnFloatingText(enemy.sprite.x, enemy.sprite.y - 30, smashRes.label, '#ffb84d');
+              this.atmosphere.emitImpactBurst(enemy.sprite.x, enemy.sprite.y, 0xff9f43, 9);
+            }
+          }
+        }
+        if (smashedEnemies > 0) {
+          this.triggerHitStop(34);
+          this.cameras.main.shake(65, 0.0035);
+        }
+      }
     }
 
-    // Gloria devia proiettili, ferma/rallenta/disarma nemici e attiva P-Switch da remoto
+    // Gloria devia proiettili, ferma/rallenta/disarma nemici, attiva P-Switch e piazza Blocco Progetto
     let gloriaActivatedSwitch = false;
+    let gloriaPlacedBlueprint = false;
     if (ev.characterId === 'gloria') {
       const deflected = this.projectiles.deflectNear(ev.x, ev.y, ev.radius * 0.72);
       if (deflected > 0) {
@@ -1016,9 +1103,28 @@ export class LevelScene extends Phaser.Scene {
       }
       gloriaActivatedSwitch =
         this.environment.activateSwitchesInRange(ev.x, ev.y, ev.radius, now) > 0;
+
+      // Blocco Progetto (`blueprint_block`): lontano da un terminale piazza una piattaforma temporanea (5.5s)
+      if (
+        ev.blueprintBlockUnlocked &&
+        !gloriaActivatedMechanism &&
+        !this.secrets.isNearTerminal(ev.x, ev.y, 96)
+      ) {
+        this.construction.placeBlueprint({
+          playerX: ev.x,
+          playerBottomY: ev.bottomY,
+          facing: ev.facing,
+          isGrounded: ev.isGrounded,
+          nowMs: now,
+        });
+        gloriaPlacedBlueprint = true;
+      }
     }
 
-    if (ev.characterId === 'gloria' && (gloriaActivatedMechanism || gloriaActivatedSwitch)) {
+    if (
+      ev.characterId === 'gloria' &&
+      (gloriaActivatedMechanism || gloriaActivatedSwitch || gloriaPlacedBlueprint)
+    ) {
       this.player.triggerPersonalityPose('point', now);
     }
   }
@@ -1184,11 +1290,13 @@ export class LevelScene extends Phaser.Scene {
 
   private updateTacticalMapAndAbilityHud(nowMs: number): void {
     const tacticalActive = nowMs < this.tacticalMapUntil;
+    const bpStatus = this.construction.getBlueprintStatus(nowMs);
+
     if (tacticalActive) {
       this.tacticalOverlay.render(nowMs, this.player.sprite);
       EventBus.emit('ability:status', {
         active: true,
-        label: 'MAPPA TATTICA',
+        label: bpStatus.active ? 'MAPPA + BLOCCO' : 'MAPPA TATTICA',
         remainingMs: Math.max(0, this.tacticalMapUntil - nowMs),
         totalMs: TACTICAL_MAP_DURATION_MS,
         accentHex: 0xffd166,
@@ -1200,12 +1308,35 @@ export class LevelScene extends Phaser.Scene {
     if (this.wasTacticalMapActive) {
       this.wasTacticalMapActive = false;
       this.tacticalOverlay.clear();
+      if (!bpStatus.active) {
+        EventBus.emit('ability:status', {
+          active: false,
+          label: '',
+          remainingMs: 0,
+          totalMs: TACTICAL_MAP_DURATION_MS,
+          accentHex: 0xffd166,
+        });
+      }
+    }
+
+    if (bpStatus.active) {
+      this.wasBlueprintHudActive = true;
+      EventBus.emit('ability:status', {
+        active: true,
+        label: 'BLOCCO PROGETTO',
+        remainingMs: bpStatus.remainingMs,
+        totalMs: bpStatus.totalMs,
+        accentHex: bpStatus.warningActive ? 0xffd166 : 0x48c6ff,
+      });
+      return;
+    } else if (this.wasBlueprintHudActive) {
+      this.wasBlueprintHudActive = false;
       EventBus.emit('ability:status', {
         active: false,
         label: '',
         remainingMs: 0,
-        totalMs: TACTICAL_MAP_DURATION_MS,
-        accentHex: 0xffd166,
+        totalMs: 1,
+        accentHex: 0x48c6ff,
       });
     }
 
@@ -1279,6 +1410,7 @@ export class LevelScene extends Phaser.Scene {
     for (const enemy of this.enemies) {
       enemy.destroy();
     }
+    this.construction?.destroy();
     this.tacticalOverlay?.destroy();
     this.events.off('postupdate', this.syncMovingPlatformVisuals, this);
     this.atmosphere?.destroy();

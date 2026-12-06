@@ -5,6 +5,7 @@ import type { LevelDefinition } from '@/data/types';
 import type { Enemy } from '@/entities/Enemy';
 import { computeThrowArcVelocity, HOPPER_JUMP_VELOCITY } from '@/entities/EnemyBehaviors';
 import type { ProjectileManager } from '@/entities/Projectile';
+import type { ConstructionController } from './ConstructionController';
 import type { EnvironmentController } from './EnvironmentController';
 import type { InteractiveBlocksController } from './InteractiveBlocksController';
 import type { SecretsController } from './SecretsController';
@@ -13,6 +14,7 @@ export interface TacticalMapOverlayDeps {
   levelDef: LevelDefinition;
   projectiles: ProjectileManager;
   environment: EnvironmentController;
+  construction: ConstructionController;
   blocks: InteractiveBlocksController;
   secrets: SecretsController;
   getEnemies(): readonly Enemy[];
@@ -185,5 +187,6 @@ export class TacticalMapOverlay {
     this.deps.blocks.renderTacticalHighlights(g, px, py, nowMs, pulse);
     this.deps.secrets.renderTacticalHighlights(g, px, py, pulse);
     this.deps.environment.renderTacticalHighlights(g, px, py, pulse);
+    this.deps.construction.renderTacticalHighlights(g, px, py, pulse);
   }
 }

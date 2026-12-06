@@ -34,11 +34,13 @@ export interface GloriaPulseResult {
 export const WORLD_ENEMY_TEXTURE_KEYS: Record<number, string> = {
   1: 'enemies',
   2: 'world2_enemies',
+  3: 'world3_enemies',
 };
 
 export const ENEMY_THEME_TEXTURE_KEYS: Record<EnemyThemeId, string> = {
   lockdown_tech: 'enemies',
   tuscany_borgo: 'world2_enemies',
+  construction_site: 'world3_enemies',
 };
 
 export function resolveEnemyTextureKey(
@@ -84,6 +86,7 @@ export interface EnemyBehavior {
   reverseShellDirection?(nowMs: number): boolean;
   jam?(nowMs: number, durationMs: number): boolean;
   onGloriaPulse?(nowMs: number, durationMs?: number): GloriaPulseResult | null;
+  onHammerSmash?(nowMs: number, stunMs?: number): { label: string } | null;
   getFacing?(): 1 | -1;
   isVulnerableState?(nowMs: number): boolean;
   destroy?(): void;
@@ -763,6 +766,11 @@ export class TurretBehavior implements EnemyBehavior {
     return { outcome: 'jammed', label: 'TORRETTA JAM!' };
   }
 
+  onHammerSmash(nowMs: number): { label: string } | null {
+    this.jam(nowMs, 4500);
+    return { label: 'STORDITA!' };
+  }
+
   update(ctx: EnemyContext): void {
     const { sprite, body, data, nowMs, dtSec, timeScale, playerX, playerY } = ctx;
     if (timeScale < 1) {
@@ -931,6 +939,11 @@ export class SpikyBehavior implements EnemyBehavior {
     return { outcome: 'slowed', label: 'RALLENTATO!' };
   }
 
+  onHammerSmash(nowMs: number, stunMs = SPIKY_GLORIA_SLOW_MS): { label: string } | null {
+    this.slowedUntil = Math.max(this.slowedUntil, nowMs + stunMs);
+    return { label: 'SBALZATO!' };
+  }
+
   update(ctx: EnemyContext): void {
     const { sprite, body, data, nowMs, dtSec, timeScale } = ctx;
     if (sprite.x <= data.patrolMinX || body.blocked.left) {
@@ -995,6 +1008,15 @@ export class ChargerBehavior implements EnemyBehavior {
 
   isVulnerableState(): boolean {
     return this.fsm.state === 'stunned';
+  }
+
+  onHammerSmash(nowMs: number, stunMs = CHARGER_STUN_MS): { label: string } | null {
+    this.fsm = {
+      ...this.fsm,
+      state: 'stunned',
+      stateUntilMs: Math.max(this.fsm.stateUntilMs, nowMs + Math.max(stunMs, CHARGER_STUN_MS)),
+    };
+    return { label: 'STORDITO!' };
   }
 
   destroy(): void {
@@ -1153,6 +1175,14 @@ export class ShieldGuardBehavior implements EnemyBehavior {
   onGloriaPulse(nowMs: number, durationMs = SHIELD_GUARD_DISARM_MS): GloriaPulseResult | null {
     this.disarmedUntil = Math.max(this.disarmedUntil, nowMs + durationMs);
     return { outcome: 'disarmed', label: 'SCUDO DISARMATO!' };
+  }
+
+  onHammerSmash(nowMs: number, stunMs = SHIELD_GUARD_DISARM_MS): { label: string } | null {
+    this.disarmedUntil = Math.max(
+      this.disarmedUntil,
+      nowMs + Math.max(stunMs, SHIELD_GUARD_DISARM_MS),
+    );
+    return { label: 'SCUDO ROTTO!' };
   }
 
   update(ctx: EnemyContext): void {

@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { BREAKER_SMASH_STUN_MS } from '@/data/abilities';
 import type { EnemySpawnData } from '@/data/types';
 import { audioSystem } from '@/systems/AudioSystem';
 import {
@@ -19,6 +20,7 @@ export class Enemy {
 
   private readonly scene: Phaser.Scene;
   private readonly behavior: EnemyBehavior;
+  private hammerStunnedUntil = 0;
 
   constructor(scene: Phaser.Scene, data: EnemySpawnData, textureKey = 'enemies') {
     this.scene = scene;
@@ -80,6 +82,35 @@ export class Enemy {
     return this.behavior.onGloriaPulse(nowMs, durationMs);
   }
 
+  /**
+   * Martello da Cantiere di Matteo (`breaker_smash`): sbalza e stordisce nemici vicini.
+   */
+  handleHammerSmash(
+    fromX: number,
+    nowMs: number,
+    stunMs: number = BREAKER_SMASH_STUN_MS,
+  ): { hit: boolean; label: string } {
+    if (!this.alive) return { hit: false, label: '' };
+    const pushDir = this.sprite.x >= fromX ? 1 : -1;
+    const custom = this.behavior.onHammerSmash?.(nowMs, stunMs) ?? null;
+
+    if (!this.behavior.immovable && this.data.kind !== 'turret') {
+      this.body.setVelocityX(pushDir * 240);
+      if (this.behavior.allowGravity) {
+        this.body.setVelocityY(-220);
+      }
+    }
+
+    if (!custom) {
+      this.hammerStunnedUntil = Math.max(this.hammerStunnedUntil, nowMs + stunMs);
+    }
+
+    return {
+      hit: true,
+      label: custom?.label ?? 'SBALZATO!',
+    };
+  }
+
   update(
     nowMs: number,
     dtSec: number,
@@ -90,6 +121,17 @@ export class Enemy {
     timeScale = 1,
   ): void {
     if (!this.alive) return;
+    if (nowMs < this.hammerStunnedUntil) {
+      this.body.setVelocityX(this.body.velocity.x * Math.max(0, 1 - dtSec * 4.5));
+      this.sprite.setTint(0xffcf87);
+      this.sprite.setAngle(Math.sin(nowMs * 0.035) * 9);
+      return;
+    }
+    if (this.hammerStunnedUntil > 0 && nowMs >= this.hammerStunnedUntil) {
+      this.hammerStunnedUntil = 0;
+      this.sprite.clearTint();
+      this.sprite.setAngle(0);
+    }
     const ctx = this.makeContext(
       nowMs,
       dtSec,

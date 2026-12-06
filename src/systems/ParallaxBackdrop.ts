@@ -100,6 +100,10 @@ function createBakedGradientBand(
  */
 export function buildParallaxBackdrop(scene: Phaser.Scene, levelDef: LevelDefinition): void {
   ensureAtmosphereTextures(scene);
+  if (levelDef.worldId === 3) {
+    buildWorld3ConstructionParallax(scene, levelDef);
+    return;
+  }
   if (levelDef.worldId === 2) {
     buildWorld2TuscanyParallax(scene, levelDef);
     return;
@@ -775,4 +779,319 @@ function drawCypressSilhouette(
     x + width * 0.42,
     baseY - height * 0.56,
   );
+}
+
+/**
+ * Mondo 3: "Building Our World" (Cantiere luminoso & Casa in Ristrutturazione)
+ * Parallasse HD-2D a 5 strati pre-bakati in RenderTexture statiche (chunk <= 1024px)
+ * per garantire 60 fps fluidi anche su iPhone Safari.
+ */
+function buildWorld3ConstructionParallax(scene: Phaser.Scene, levelDef: LevelDefinition): void {
+  const maxScrollX = Math.max(0, levelDef.width - GAME_WIDTH);
+
+  // --- LAYER 1 (depth -30, sf 0): Cielo azzurro/arancio luminoso da cantiere ---
+  const skyOff = computeParallaxOffset(0);
+  const band1H = Math.round(GAME_HEIGHT * 0.42);
+  const band2H = Math.round(GAME_HEIGHT * 0.34);
+  const band3H = GAME_HEIGHT - band1H - band2H + 2;
+
+  createBakedGradientBand(scene, {
+    x: skyOff.x,
+    y: skyOff.y,
+    width: GAME_WIDTH,
+    height: GAME_HEIGHT + 2,
+    scrollFactor: 0,
+    depth: -30,
+    drawStrip: (sky, w) => {
+      sky.fillGradientStyle(
+        levelDef.skyColors.top,
+        levelDef.skyColors.top,
+        0x3b86b8,
+        0x3b86b8,
+        1,
+      );
+      sky.fillRect(0, 0, w, band1H);
+
+      sky.fillGradientStyle(0x3b86b8, 0x3b86b8, 0x8bc2db, 0x8bc2db, 1);
+      sky.fillRect(0, band1H, w, band2H);
+
+      sky.fillGradientStyle(
+        0x8bc2db,
+        0x8bc2db,
+        levelDef.skyColors.bottom,
+        levelDef.skyColors.bottom,
+        1,
+      );
+      sky.fillRect(0, band1H + band2H, w, band3H);
+    },
+  });
+
+  // --- LAYER 2 (depth -28, sf 0.05): Sole luminoso & nuvole morbide ---
+  const cloudSf = 0.05;
+  const cloudOff = computeParallaxOffset(cloudSf);
+  const cloudSpanW = Math.ceil(GAME_WIDTH + maxScrollX * cloudSf + 200);
+
+  const sunX = 720;
+  const sunY = 122;
+
+  scene.add
+    .image(cloudOff.x + sunX, cloudOff.y + sunY, FX_TEXTURES.GLOW_SOFT)
+    .setTint(0xffdf99)
+    .setAlpha(0.42)
+    .setScale(3.1)
+    .setBlendMode(Phaser.BlendModes.ADD)
+    .setScrollFactor(cloudSf)
+    .setDepth(-29);
+
+  bakeGraphicsLayer(
+    scene,
+    {
+      minX: 0,
+      maxX: cloudSpanW + 180,
+      originY: 0,
+      height: 280,
+      offsetX: cloudOff.x,
+      offsetY: cloudOff.y,
+      scrollFactor: cloudSf,
+      depth: -28,
+      bakeScale: 1.5,
+      maxChunkWidth: 1024,
+    },
+    (skyGfx) => {
+      skyGfx.fillStyle(0xfff0b8, 0.34);
+      skyGfx.fillCircle(sunX, sunY, 52);
+      skyGfx.fillStyle(0xfffbe0, 0.96);
+      skyGfx.fillCircle(sunX, sunY, 32);
+
+      // Soft bright daytime clouds
+      for (let cx = 24; cx < cloudSpanW; cx += 190) {
+        const hash = Math.abs(cx * 7 + 13);
+        const cy = 58 + (hash % 120);
+        const cw = 92 + (hash % 64);
+        skyGfx.fillStyle(0xffffff, 0.42);
+        skyGfx.fillRoundedRect(cx, cy + 10, cw, 20, 10);
+        skyGfx.fillCircle(cx + cw * 0.3, cy + 10, 16);
+        skyGfx.fillCircle(cx + cw * 0.58, cy + 6, 20);
+        skyGfx.fillCircle(cx + cw * 0.8, cy + 12, 14);
+        skyGfx.fillStyle(0xffe6bd, 0.25);
+        skyGfx.fillRoundedRect(cx + 8, cy + 20, cw - 16, 8, 4);
+      }
+    },
+  );
+
+  // --- LAYER 3 (depth -24, sf 0.16): Gru da cantiere & tetti in silhouette ---
+  const farSf = 0.16;
+  const farOff = computeParallaxOffset(farSf);
+  const farSpanW = Math.ceil(GAME_WIDTH + maxScrollX * farSf + 280);
+
+  bakeGraphicsLayer(
+    scene,
+    {
+      minX: -24,
+      maxX: farSpanW + 120,
+      originY: 130,
+      height: GAME_HEIGHT + 210 - 130,
+      offsetX: farOff.x,
+      offsetY: farOff.y,
+      scrollFactor: farSf,
+      depth: -24,
+      bakeScale: 1,
+      maxChunkWidth: 1024,
+    },
+    (farGfx) => {
+      // Distant cranes in silhouette
+      for (let gx = 90; gx < farSpanW; gx += 320) {
+        const hash = Math.abs(gx * 11 + 5);
+        const topY = 178 + (hash % 55);
+        const mastW = 14;
+        const armLeft = 58;
+        const armRight = 142 + (hash % 36);
+
+        // Crane lattice mast
+        farGfx.fillStyle(0x3a5d7c, 0.9);
+        farGfx.fillRect(gx - mastW / 2, topY, mastW, GAME_HEIGHT + 160 - topY);
+        farGfx.lineStyle(2, 0x5c85a8, 0.72);
+        for (let y = topY + 6; y < GAME_HEIGHT + 120; y += 18) {
+          farGfx.lineBetween(gx - 6, y, gx + 6, y + 16);
+          farGfx.lineBetween(gx + 6, y, gx - 6, y + 16);
+        }
+
+        // Top jib arm & counterweight
+        farGfx.fillStyle(0x2e4e6b, 0.94);
+        farGfx.fillRect(gx - armLeft, topY, armLeft + armRight, 9);
+        farGfx.fillRect(gx - armLeft, topY + 7, 22, 13);
+        farGfx.fillTriangle(gx - 8, topY, gx, topY - 24, gx + 8, topY);
+        // Guy cables
+        farGfx.lineStyle(1.6, 0x2a4863, 0.85);
+        farGfx.lineBetween(gx, topY - 22, gx - armLeft + 6, topY);
+        farGfx.lineBetween(gx, topY - 22, gx + armRight - 14, topY);
+        // Trolley & hanging hook
+        const hookX = gx + armRight * 0.65;
+        farGfx.fillStyle(0xe89948, 0.85);
+        farGfx.fillRect(hookX - 6, topY + 8, 12, 7);
+        farGfx.lineStyle(1.6, 0x263f57, 0.85);
+        farGfx.lineBetween(hookX, topY + 15, hookX, topY + 76);
+        farGfx.fillRect(hookX - 4, topY + 74, 8, 8);
+      }
+
+      // Distant pitched roofs & apartment blocks
+      for (let bx = -16; bx < farSpanW; bx += 96) {
+        const hash = Math.abs(bx * 19 + 29);
+        const bw = 72 + (hash % 40);
+        const bh = 145 + ((hash * 5) % 130);
+        const by = GAME_HEIGHT - bh + 95;
+        const bodyCol = hash % 2 === 0 ? 0x3b5873 : 0x476580;
+
+        farGfx.fillStyle(bodyCol, 0.95);
+        farGfx.fillRect(bx, by, bw, bh + 120);
+        // Pitched terracotta-tinted silhouette roof
+        farGfx.fillStyle(0x5c474a, 0.92);
+        farGfx.fillTriangle(bx - 5, by, bx + bw / 2, by - 24, bx + bw + 5, by);
+
+        // Subtle warm windows
+        for (let wy = by + 18; wy < GAME_HEIGHT + 70; wy += 24) {
+          for (let wx = bx + 12; wx < bx + bw - 14; wx += 18) {
+            if ((wx + wy + hash) % 3 === 0) {
+              farGfx.fillStyle(0xffe19c, 0.45);
+              farGfx.fillRect(wx, wy, 7, 10);
+            }
+          }
+        }
+      }
+    },
+  );
+
+  // Warm sunlit haze band between far and mid layers
+  const mistMidSf = 0.24;
+  const mistMidOff = computeParallaxOffset(mistMidSf);
+  const mistMidW = Math.ceil(GAME_WIDTH + maxScrollX * mistMidSf + 260);
+  createBakedGradientBand(scene, {
+    x: mistMidOff.x,
+    y: mistMidOff.y + GAME_HEIGHT - 255,
+    width: mistMidW,
+    height: 380,
+    scrollFactor: mistMidSf,
+    depth: -21,
+    drawStrip: (mistGfx, w) => {
+      mistGfx.fillGradientStyle(0xffd296, 0xffd296, 0xd48e59, 0xd48e59, 0, 0, 0.34, 0.34);
+      mistGfx.fillRect(0, 0, w, 380);
+    },
+  });
+
+  // --- LAYER 4 (depth -18, sf 0.38): Case in ristrutturazione & impalcature ---
+  const midSf = 0.38;
+  const midOff = computeParallaxOffset(midSf);
+  const midSpanW = Math.ceil(GAME_WIDTH + maxScrollX * midSf + 320);
+
+  bakeGraphicsLayer(
+    scene,
+    {
+      minX: -12,
+      maxX: midSpanW + 140,
+      originY: 220,
+      height: GAME_HEIGHT + 250 - 220,
+      offsetX: midOff.x,
+      offsetY: midOff.y,
+      scrollFactor: midSf,
+      depth: -18,
+      bakeScale: 1,
+      maxChunkWidth: 1024,
+    },
+    (midGfx) => {
+      for (let bx = 8; bx < midSpanW; bx += 168) {
+        const hash = Math.abs(bx * 13 + 7);
+        const bw = 118 + (hash % 40);
+        const bh = 170 + ((hash * 7) % 120);
+        const by = GAME_HEIGHT - bh + 128;
+
+        // Warm brick/stucco house under renovation
+        const wallCol = hash % 2 === 0 ? 0x6b453b : 0x5c4b47;
+        midGfx.fillStyle(wallCol, 0.98);
+        midGfx.fillRect(bx, by, bw, bh + 160);
+
+        // Pitched gable roof with chimney
+        midGfx.fillStyle(0x8c422c, 1);
+        midGfx.fillTriangle(bx - 8, by + 2, bx + bw / 2, by - 32, bx + bw + 8, by + 2);
+        midGfx.fillStyle(0x52312a, 1);
+        midGfx.fillRect(bx + bw - 30, by - 34, 14, 24);
+
+        // Bright new windows
+        for (let wy = by + 22; wy < GAME_HEIGHT + 110; wy += 34) {
+          for (let wx = bx + 16; wx < bx + bw - 24; wx += 30) {
+            const lit = (wx + wy + hash) % 3 !== 0;
+            midGfx.fillStyle(0xeae3d5, 0.9);
+            midGfx.fillRect(wx - 2, wy - 2, 18, 22);
+            if (lit) {
+              midGfx.fillStyle(0xffe18a, 0.88);
+              midGfx.fillRect(wx, wy, 14, 18);
+              midGfx.fillStyle(0xffffff, 0.55);
+              midGfx.fillRect(wx + 2, wy + 2, 5, 7);
+            } else {
+              midGfx.fillStyle(0x5684ab, 0.8);
+              midGfx.fillRect(wx, wy, 14, 18);
+            }
+          }
+        }
+
+        // Exterior metal scaffolding grid on every second building
+        if (hash % 2 === 0) {
+          midGfx.lineStyle(2.2, 0xc7d7e6, 0.72);
+          for (let sx = bx - 6; sx <= bx + bw + 6; sx += 38) {
+            midGfx.lineBetween(sx, by - 8, sx, GAME_HEIGHT + 130);
+          }
+          for (let sy = by + 10; sy < GAME_HEIGHT + 120; sy += 38) {
+            midGfx.lineBetween(bx - 8, sy, bx + bw + 8, sy);
+            midGfx.fillStyle(0xd99b52, 0.85);
+            midGfx.fillRect(bx - 6, sy - 3, bw + 12, 4);
+          }
+          // Diagonal cross-braces
+          midGfx.lineStyle(1.4, 0x9bb2c7, 0.55);
+          for (let sy = by + 10; sy < GAME_HEIGHT + 80; sy += 38) {
+            midGfx.lineBetween(bx - 6, sy, bx + 32, sy + 38);
+            midGfx.lineBetween(bx + 32, sy, bx - 6, sy + 38);
+          }
+        }
+      }
+    },
+  );
+
+  // --- LAYER 5 (depth -14, sf 0.56): Foschia calda da cantiere + sbuffi ---
+  const nearMistSf = 0.56;
+  const nearMistOff = computeParallaxOffset(nearMistSf);
+  const nearMistW = Math.ceil(GAME_WIDTH + maxScrollX * nearMistSf + 300);
+
+  createBakedGradientBand(scene, {
+    x: nearMistOff.x,
+    y: nearMistOff.y + GAME_HEIGHT - 155,
+    width: nearMistW,
+    height: 300,
+    scrollFactor: nearMistSf,
+    depth: -14,
+    drawStrip: (lowMist, w) => {
+      lowMist.fillGradientStyle(0xffe0a8, 0xffe0a8, 0x9c623c, 0x9c623c, 0, 0, 0.24, 0.24);
+      lowMist.fillRect(0, 0, w, 300);
+    },
+  });
+
+  const wispSpacing = 500;
+  for (let wx = 120; wx < nearMistW; wx += wispSpacing) {
+    const wy = GAME_HEIGHT - 62 + ((wx * 7) % 80);
+    const wisp = scene.add
+      .image(nearMistOff.x + wx, nearMistOff.y + wy, FX_TEXTURES.MIST_WISP)
+      .setTint(0xffdca3)
+      .setAlpha(0.16)
+      .setScale(1.55 + ((wx / wispSpacing) % 2) * 0.4, 1.05)
+      .setBlendMode(Phaser.BlendModes.ADD)
+      .setScrollFactor(nearMistSf)
+      .setDepth(-13);
+    scene.tweens.add({
+      targets: wisp,
+      x: wisp.x + 42,
+      alpha: 0.07,
+      duration: 5200 + (wx % 1600),
+      yoyo: true,
+      repeat: -1,
+      ease: 'Sine.InOut',
+    });
+  }
 }

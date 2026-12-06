@@ -112,6 +112,18 @@ export class SecretsController {
     return gloriaActivated;
   }
 
+  /** Verifica se la posizione è vicina a un terminale (usato da `blueprint_block` di Gloria). */
+  isNearTerminal(x: number, y: number, maxDist = 96): boolean {
+    for (const mech of this.mechanisms) {
+      const tx = mech.data.terminalX + HALF_TILE;
+      const ty = mech.data.terminalY + HALF_TILE;
+      if (Phaser.Math.Distance.Between(x, y, tx, ty) <= maxDist) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   /** Evidenzia i muri segreti ancora chiusi (Mappa Tattica). */
   renderTacticalHighlights(
     g: Phaser.GameObjects.Graphics,
@@ -265,7 +277,12 @@ export class SecretsController {
     mech.previewRect.destroy();
 
     const m = mech.data;
-    const bridgeGlowColor = this.levelDef.worldId === 2 ? 0xffc857 : 0xff6bd6;
+    const bridgeGlowColor =
+      this.levelDef.worldId === 3
+        ? 0x48c6ff
+        : this.levelDef.worldId === 2
+          ? 0xffc857
+          : 0xff6bd6;
     this.atmosphere.emitAbilityBurst(m.terminalX + HALF_TILE, m.terminalY + HALF_TILE, bridgeGlowColor);
     this.atmosphere.addSoftGlow(
       m.bridgeX + m.bridgeWidth / 2,

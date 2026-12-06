@@ -169,26 +169,60 @@ export class WorldMapScene extends Phaser.Scene {
 
     this.add
       .text(
-        GAME_WIDTH / 2 + 24,
+        456,
         28,
         'MAPPA DEI MONDI · OUR JOURNEY',
         uiTextStyle({
-          fontSize: '18px',
+          fontSize: '17px',
           color: '#ffd166',
           fontStyle: 'bold',
         }),
       )
       .setOrigin(0.5);
 
+    const albumBtn = this.add
+      .rectangle(736, 28, 168, 34, 0x4d2a5c)
+      .setStrokeStyle(1.5, 0xffd166)
+      .setInteractive({ useHandCursor: true });
+    const albumLabel = this.add
+      .text(
+        736,
+        28,
+        '◈ ALBUM DEI RICORDI',
+        uiTextStyle({
+          fontSize: '11.5px',
+          color: '#fff6d6',
+          fontStyle: 'bold',
+        }),
+      )
+      .setOrigin(0.5);
+
+    albumBtn.on('pointerover', () => {
+      albumBtn.setFillStyle(0x693a7d);
+      albumLabel.setScale(1.03);
+    });
+    albumBtn.on('pointerout', () => {
+      albumBtn.setFillStyle(0x4d2a5c);
+      albumLabel.setScale(1);
+    });
+    albumBtn.on('pointerdown', () => {
+      audioSystem.playSwap();
+      const currentWorld = WORLDS[this.selectedWorldIndex];
+      this.scene.start(SCENES.MEMORY_ALBUM, {
+        returnScene: SCENES.WORLD_MAP,
+        initialWorldId: currentWorld?.id ?? 1,
+      });
+    });
+
     const stars = saveSystem.getTotalStars();
-    const relaxBadge = saveSystem.isRelaxMode() ? '♥ RELAX   ' : '';
+    const relaxBadge = saveSystem.isRelaxMode() ? '♥ RELAX  ' : '';
     this.add
       .text(
-        GAME_WIDTH - 24,
+        GAME_WIDTH - 18,
         28,
         `${relaxBadge}★ ${stars}`,
         uiTextStyle({
-          fontSize: '15px',
+          fontSize: '14px',
           color: '#ffe599',
           fontStyle: 'bold',
         }),

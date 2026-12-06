@@ -3,6 +3,7 @@ import Phaser from 'phaser';
 import { GAME_HEIGHT, GAME_WIDTH, PHYSICS, RENDER_SCALE } from '@/core/Constants';
 import { BootScene } from '@/scenes/BootScene';
 import { LevelScene } from '@/scenes/LevelScene';
+import { MemoryAlbumScene } from '@/scenes/MemoryAlbumScene';
 import { TitleScene } from '@/scenes/TitleScene';
 import { UIScene } from '@/scenes/UIScene';
 import { VictoryCutsceneScene } from '@/scenes/VictoryCutsceneScene';
@@ -43,6 +44,7 @@ const config: Phaser.Types.Core.GameConfig = {
     BootScene,
     TitleScene,
     WorldMapScene,
+    MemoryAlbumScene,
     LevelScene,
     UIScene,
     VictoryCutsceneScene,

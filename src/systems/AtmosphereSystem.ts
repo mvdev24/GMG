@@ -247,21 +247,32 @@ export class AtmosphereSystem {
     const offsetY = (GAME_HEIGHT * (RENDER_SCALE - 1)) / 2;
 
     const isTuscany = worldId === 2;
+    const isConstruction = worldId === 3;
     const emitZone = new Phaser.Geom.Rectangle(0, 20, GAME_WIDTH, GAME_HEIGHT - 30);
     this.moteEmitter = this.scene.add
       .particles(offsetX, offsetY, FX_TEXTURES.MOTE, {
         emitZone: { type: 'random', source: emitZone } as Phaser.Types.GameObjects.Particles.EmitZoneData,
-        frequency: isTuscany ? 200 : 240,
+        frequency: isTuscany || isConstruction ? 200 : 240,
         quantity: 1,
-        maxParticles: isTuscany ? 26 : 24,
+        maxParticles: isTuscany || isConstruction ? 26 : 24,
         lifespan: { min: 4200, max: 6800 },
-        speedX: isTuscany ? { min: -18, max: 10 } : { min: -12, max: 14 },
-        speedY: isTuscany ? { min: -10, max: 6 } : { min: -14, max: -4 },
-        scale: isTuscany ? { start: 0.28, end: 0.56 } : { start: 0.25, end: 0.52 },
-        alpha: isTuscany ? [0, 0.46, 0.34, 0] : [0, 0.38, 0.3, 0],
-        tint: isTuscany
-          ? [0xfff2b2, 0xffd166, 0xffad52, 0xffcf87]
-          : [0xffe599, 0x8ce8ff, 0xd9c7ff, 0xff9ce8],
+        speedX: isConstruction
+          ? { min: -14, max: 18 }
+          : isTuscany
+            ? { min: -18, max: 10 }
+            : { min: -12, max: 14 },
+        speedY: isConstruction
+          ? { min: -12, max: 8 }
+          : isTuscany
+            ? { min: -10, max: 6 }
+            : { min: -14, max: -4 },
+        scale: isTuscany || isConstruction ? { start: 0.28, end: 0.56 } : { start: 0.25, end: 0.52 },
+        alpha: isTuscany || isConstruction ? [0, 0.44, 0.32, 0] : [0, 0.38, 0.3, 0],
+        tint: isConstruction
+          ? [0xfff4d6, 0xffcc80, 0x9be7ff, 0xffe4b8]
+          : isTuscany
+            ? [0xfff2b2, 0xffd166, 0xffad52, 0xffcf87]
+            : [0xffe599, 0x8ce8ff, 0xd9c7ff, 0xff9ce8],
         blendMode: 'ADD',
       })
       .setScrollFactor(0)
@@ -441,6 +452,51 @@ export class AtmosphereSystem {
     for (let i = 0; i < count; i++) {
       const px = x - width / 2 + ((i + 0.5) / count) * width;
       this.dustEmitter.explode(1, px, y);
+    }
+  }
+
+  /** Detriti mattoni + scintille martello per `breaker_smash` di Matteo. */
+  emitBrickSmashDebris(x: number, y: number, width: number, height: number): void {
+    this.dustEmitter.setConfig({
+      emitting: false,
+      lifespan: { min: 300, max: 560 },
+      speedX: { min: -140, max: 140 },
+      speedY: { min: -190, max: -30 },
+      gravityY: 520,
+      scale: { start: 0.78, end: 0.14 },
+      alpha: { start: 0.92, end: 0 },
+      tint: [0xd96b43, 0xb84828, 0xf2c299, 0x8c351c],
+    });
+    const puffCount = Math.max(8, Math.min(20, Math.round((width + height) / 14)));
+    this.dustEmitter.explode(puffCount, x, y);
+
+    this.sparkEmitter.setConfig({
+      emitting: false,
+      lifespan: { min: 200, max: 380 },
+      speed: { min: 70, max: 190 },
+      angle: { min: 0, max: 360 },
+      scale: { start: 0.72, end: 0 },
+      alpha: { start: 1, end: 0 },
+      tint: [0xffb84d, 0xffe478, 0xffffff],
+      blendMode: 'ADD',
+    });
+    this.sparkEmitter.explode(12, x, y);
+  }
+
+  /** Scintille cianografia per il Blocco Progetto di Gloria (`blueprint_block`). */
+  emitBlueprintBuild(x: number, y: number, width: number): void {
+    this.sparkEmitter.setConfig({
+      emitting: false,
+      lifespan: { min: 220, max: 420 },
+      speed: { min: 40, max: 130 },
+      angle: { min: 0, max: 360 },
+      scale: { start: 0.68, end: 0 },
+      alpha: { start: 0.95, end: 0 },
+      tint: [0x48c6ff, 0x9cf7ff, 0xffffff],
+      blendMode: 'ADD',
+    });
+    for (let i = -1; i <= 1; i++) {
+      this.sparkEmitter.explode(4, x + i * (width * 0.34), y);
     }
   }
 

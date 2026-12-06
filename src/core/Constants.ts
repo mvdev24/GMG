@@ -27,6 +27,7 @@ export const SCENES = {
   BOOT: 'BootScene',
   TITLE: 'TitleScene',
   WORLD_MAP: 'WorldMapScene',
+  MEMORY_ALBUM: 'MemoryAlbumScene',
   LEVEL: 'LevelScene',
   UI: 'UIScene',
   VICTORY: 'VictoryCutsceneScene',

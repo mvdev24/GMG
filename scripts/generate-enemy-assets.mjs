@@ -542,6 +542,309 @@ export async function generateWorld2Enemies() {
   );
 }
 
+/**
+ * Mondo 3: "Building Our World" (Cantiere & Ristrutturazione di Casa)
+ * Genera `public/assets/enemies/world3_enemies.png` (1728x192, 9 frame HD 192x192, filtro LINEAR):
+ *  0: Scatolone-Guscio (shell_turtle)
+ *  1: Lanciatore di Mattoni (thrower)
+ *  2: Betoniera-Torretta (turret)
+ *  3: Trapano-Drone (lag_drone)
+ *  4: Guscio Scatolone sigillato (shell_idle)
+ *  5: Chiodo Spinoso (spiky)
+ *  6: Carrello Caricatore (charger)
+ *  7: Armadio Scudato (shield_guard)
+ *  8: Rullo Salterino (hopper)
+ */
+export async function generateWorld3Enemies() {
+  const s = ENEMY_FRAME_SIZE;
+  const width = s * ENEMY_FRAME_COUNT;
+  const frame = (idx, content) => `<g transform="translate(${idx * s},0)">${content}</g>`;
+
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${s}" viewBox="0 0 ${width} ${s}">
+    <defs>
+      <linearGradient id="w3Cardboard" x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stop-color="#e3b178" />
+        <stop offset="55%" stop-color="#c48a4f" />
+        <stop offset="100%" stop-color="#8c5a2b" />
+      </linearGradient>
+      <linearGradient id="w3Helmet" x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stop-color="#fff082" />
+        <stop offset="50%" stop-color="#f7b731" />
+        <stop offset="100%" stop-color="#cc7a14" />
+      </linearGradient>
+      <linearGradient id="w3Orange" x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stop-color="#ffaa55" />
+        <stop offset="52%" stop-color="#e66b22" />
+        <stop offset="100%" stop-color="#9e3910" />
+      </linearGradient>
+      <linearGradient id="w3Steel" x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stop-color="#d5e1f0" />
+        <stop offset="55%" stop-color="#8da0ba" />
+        <stop offset="100%" stop-color="#4e5d75" />
+      </linearGradient>
+      <linearGradient id="w3Blueprint" x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stop-color="#8cf0ff" />
+        <stop offset="55%" stop-color="#38a6e8" />
+        <stop offset="100%" stop-color="#195c96" />
+      </linearGradient>
+      <linearGradient id="w3Wood" x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stop-color="#b87b48" />
+        <stop offset="55%" stop-color="#855029" />
+        <stop offset="100%" stop-color="#522d14" />
+      </linearGradient>
+      <linearGradient id="w3Brick" x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stop-color="#e06743" />
+        <stop offset="55%" stop-color="#b84225" />
+        <stop offset="100%" stop-color="#7a2410" />
+      </linearGradient>
+    </defs>
+
+    <!-- 0: Scatolone-Guscio (shell_turtle) -->
+    ${frame(
+      0,
+      `
+      <ellipse cx="96" cy="184" rx="64" ry="8" fill="#1a120c" opacity="0.32" />
+      <!-- Work boots -->
+      <rect x="44" y="156" width="28" height="28" rx="9" fill="#5c3b20" stroke="#21140c" stroke-width="5" />
+      <rect x="104" y="156" width="28" height="28" rx="9" fill="#5c3b20" stroke="#21140c" stroke-width="5" />
+      <!-- Peeking worker head facing right -->
+      <circle cx="152" cy="128" r="24" fill="#f5c99b" stroke="#21140c" stroke-width="5" />
+      <!-- Yellow hard-hat on head -->
+      <path d="M 128 120 C 130 96, 174 96, 178 120 Z" fill="url(#w3Helmet)" stroke="#21140c" stroke-width="4.5" />
+      <rect x="124" y="117" width="58" height="8" rx="4" fill="#f7b731" stroke="#21140c" stroke-width="3.5" />
+      <circle cx="160" cy="130" r="6" fill="#ffffff" stroke="#21140c" stroke-width="2.5" />
+      <circle cx="162" cy="130" r="3" fill="#21140c" />
+      <!-- Moving box shell -->
+      <rect x="28" y="68" width="114" height="94" rx="10" fill="url(#w3Cardboard)" stroke="#21140c" stroke-width="5.5" />
+      <!-- Packing tape & fragile stamp -->
+      <rect x="74" y="68" width="22" height="94" fill="#f2d6a2" opacity="0.72" />
+      <rect x="30" y="102" width="110" height="16" fill="#d99f5c" opacity="0.55" />
+      <rect x="38" y="128" width="38" height="22" rx="4" fill="#fff6e0" stroke="#9e3910" stroke-width="2.8" />
+      <line x1="44" y1="136" x2="70" y2="136" stroke="#c93824" stroke-width="3.2" />
+      <line x1="44" y1="143" x2="64" y2="143" stroke="#c93824" stroke-width="2.6" />
+      <!-- Top folded flaps -->
+      <polygon points="28,68 46,52 124,52 142,68" fill="#ebd0a7" stroke="#21140c" stroke-width="4.5" stroke-linejoin="round" />
+      `,
+    )}
+
+    <!-- 1: Lanciatore di Mattoni (thrower) -->
+    ${frame(
+      1,
+      `
+      <ellipse cx="96" cy="184" rx="50" ry="8" fill="#1a120c" opacity="0.32" />
+      <!-- Boots -->
+      <rect x="64" y="156" width="24" height="28" rx="7" fill="#473324" stroke="#1e130c" stroke-width="4.8" />
+      <rect x="104" y="156" width="24" height="28" rx="7" fill="#473324" stroke="#1e130c" stroke-width="4.8" />
+      <!-- High-vis safety vest overalls -->
+      <path d="M 56 160 L 62 94 L 130 94 L 136 160 Z" fill="url(#w3Orange)" stroke="#1e130c" stroke-width="5.2" stroke-linejoin="round" />
+      <!-- Reflective stripes -->
+      <rect x="60" y="114" width="72" height="9" fill="#f2f7c8" />
+      <rect x="58" y="134" width="76" height="9" fill="#f2f7c8" />
+      <!-- Head & yellow construction helmet -->
+      <circle cx="94" cy="74" r="28" fill="#324663" stroke="#1e130c" stroke-width="5" />
+      <path d="M 62 66 C 64 34, 126 34, 128 66 Z" fill="url(#w3Helmet)" stroke="#1e130c" stroke-width="5" />
+      <rect x="56" y="62" width="78" height="10" rx="5" fill="#f7b731" stroke="#1e130c" stroke-width="4" />
+      <!-- Goggles facing right -->
+      <rect x="92" y="70" width="32" height="15" rx="6" fill="#162033" stroke="#8cf0ff" stroke-width="2.6" />
+      <circle cx="104" cy="77" r="4" fill="#ffe66d" />
+      <circle cx="116" cy="77" r="4" fill="#ffe66d" />
+      <!-- Raised arm holding red clay brick -->
+      <path d="M 118 108 L 146 76" stroke="#1e130c" stroke-width="15" stroke-linecap="round" />
+      <path d="M 118 108 L 146 76" stroke="#f7b731" stroke-width="7.5" stroke-linecap="round" />
+      <g transform="rotate(-18 152 54)">
+        <rect x="128" y="40" width="46" height="28" rx="5" fill="url(#w3Brick)" stroke="#1e130c" stroke-width="4.5" />
+        <rect x="134" y="44" width="34" height="5" rx="2" fill="#ff9e7a" opacity="0.6" />
+      </g>
+      `,
+    )}
+
+    <!-- 2: Betoniera-Torretta (turret) -->
+    ${frame(
+      2,
+      `
+      <ellipse cx="96" cy="184" rx="64" ry="8" fill="#1a120c" opacity="0.32" />
+      <!-- Steel tripod stand & wheel -->
+      <rect x="38" y="138" width="114" height="22" rx="7" fill="url(#w3Steel)" stroke="#1a1d26" stroke-width="4.8" />
+      <circle cx="62" cy="166" r="20" fill="#2e3440" stroke="#14171f" stroke-width="5" />
+      <circle cx="62" cy="166" r="8" fill="#f7b731" />
+      <rect x="118" y="156" width="22" height="28" rx="5" fill="#4e5d75" stroke="#14171f" stroke-width="4.5" />
+      <!-- Tilted orange cement mixer drum aiming right -->
+      <path d="M 38 110 C 36 68, 72 52, 114 66 L 164 80 L 154 134 L 106 144 C 66 150, 38 136, 38 110 Z" fill="url(#w3Orange)" stroke="#1e130c" stroke-width="5.5" stroke-linejoin="round" />
+      <!-- Drum stripes & bevel -->
+      <path d="M 74 64 L 68 144" stroke="#f7b731" stroke-width="10" opacity="0.85" />
+      <path d="M 102 66 L 96 142" stroke="#241c1a" stroke-width="5" opacity="0.55" />
+      <!-- Open steel mouth pointing right -->
+      <ellipse cx="160" cy="107" rx="14" ry="28" fill="#2d3442" stroke="#14171f" stroke-width="5" />
+      <ellipse cx="162" cy="107" rx="7" ry="16" fill="#d9e4f2" />
+      <!-- Top yellow beacon -->
+      <rect x="76" y="42" width="22" height="18" rx="6" fill="url(#w3Helmet)" stroke="#1e130c" stroke-width="4" />
+      `,
+    )}
+
+    <!-- 3: Trapano-Drone (lag_drone, centrato per volo) -->
+    ${frame(
+      3,
+      `
+      <!-- Top rotor blades -->
+      <rect x="42" y="34" width="108" height="10" rx="5" fill="#d5e1f0" stroke="#141a26" stroke-width="4" />
+      <rect x="88" y="42" width="16" height="24" rx="4" fill="#4e5d75" stroke="#141a26" stroke-width="4" />
+      <circle cx="96" cy="39" r="9" fill="#f7b731" stroke="#141a26" stroke-width="3.5" />
+      <!-- Drill body facing right -->
+      <rect x="44" y="64" width="90" height="58" rx="16" fill="url(#w3Blueprint)" stroke="#141a26" stroke-width="5.2" />
+      <!-- Handle battery pack underneath -->
+      <path d="M 62 120 L 54 156 L 86 156 L 94 120 Z" fill="#2c3a4f" stroke="#141a26" stroke-width="4.8" stroke-linejoin="round" />
+      <rect x="48" y="148" width="44" height="16" rx="5" fill="url(#w3Helmet)" stroke="#141a26" stroke-width="4" />
+      <!-- Steel chuck + spiral drill bit pointing right -->
+      <rect x="132" y="76" width="18" height="34" rx="4" fill="#3a4559" stroke="#141a26" stroke-width="4.5" />
+      <polygon points="150,82 184,93 150,104" fill="url(#w3Steel)" stroke="#141a26" stroke-width="4.5" stroke-linejoin="round" />
+      <line x1="158" y1="84" x2="154" y2="102" stroke="#141a26" stroke-width="3" />
+      <line x1="168" y1="87" x2="164" y2="99" stroke="#141a26" stroke-width="3" />
+      <!-- Angry eye LED on drill body -->
+      <rect x="88" y="78" width="34" height="20" rx="8" fill="#101826" stroke="#8cf0ff" stroke-width="2.5" />
+      <circle cx="110" cy="88" r="6" fill="#ff5454" />
+      <circle cx="112" cy="86" r="2.2" fill="#fff2cc" />
+      `,
+    )}
+
+    <!-- 4: Guscio Scatolone sigillato (shell_idle) -->
+    ${frame(
+      4,
+      `
+      <ellipse cx="96" cy="178" rx="68" ry="10" fill="#1a120c" opacity="0.34" />
+      <rect x="28" y="72" width="136" height="104" rx="12" fill="url(#w3Cardboard)" stroke="#21140c" stroke-width="5.8" />
+      <!-- Top & center packing tape -->
+      <rect x="82" y="72" width="28" height="104" fill="#f5dfb3" opacity="0.85" />
+      <rect x="28" y="114" width="136" height="18" fill="#f5dfb3" opacity="0.65" />
+      <!-- Diagonal hazard corner band -->
+      <rect x="38" y="138" width="44" height="26" rx="4" fill="#fff7e3" stroke="#c93824" stroke-width="3.2" />
+      <polygon points="50,158 60,143 70,158" fill="#e66b22" />
+      <rect x="118" y="84" width="34" height="22" rx="4" fill="#f7b731" stroke="#21140c" stroke-width="3" />
+      <line x1="124" y1="95" x2="146" y2="95" stroke="#21140c" stroke-width="3.5" />
+      `,
+    )}
+
+    <!-- 5: Chiodo Spinoso (spiky — non-stompable wooden nail-block) -->
+    ${frame(
+      5,
+      `
+      <ellipse cx="96" cy="184" rx="64" ry="8" fill="#1a120c" opacity="0.32" />
+      <!-- Sharp gleaming iron nails protruding upwards -->
+      <polygon points="44,108 32,48 64,98" fill="url(#w3Steel)" stroke="#141a26" stroke-width="4.8" stroke-linejoin="round" />
+      <polygon points="74,98 86,28 102,96" fill="url(#w3Steel)" stroke="#141a26" stroke-width="5" stroke-linejoin="round" />
+      <polygon points="106,98 128,36 132,102" fill="url(#w3Steel)" stroke="#141a26" stroke-width="4.8" stroke-linejoin="round" />
+      <polygon points="132,110 162,64 150,118" fill="url(#w3Steel)" stroke="#141a26" stroke-width="4.8" stroke-linejoin="round" />
+      <!-- Metallic gleam on nails -->
+      <line x1="86" y1="40" x2="88" y2="86" stroke="#ffffff" stroke-width="3.5" opacity="0.8" />
+      <line x1="124" y1="48" x2="120" y2="90" stroke="#ffffff" stroke-width="3" opacity="0.7" />
+      <!-- Heavy timber crate body with caution stripe -->
+      <rect x="30" y="96" width="132" height="72" rx="12" fill="url(#w3Wood)" stroke="#1e120a" stroke-width="5.5" />
+      <rect x="32" y="148" width="128" height="16" rx="4" fill="#f7b731" stroke="#1e120a" stroke-width="3.5" />
+      <polygon points="44,148 58,148 48,164 34,164" fill="#1e120a" />
+      <polygon points="78,148 92,148 82,164 68,164" fill="#1e120a" />
+      <polygon points="112,148 126,148 116,164 102,164" fill="#1e120a" />
+      <!-- Angry eyes facing right -->
+      <rect x="102" y="112" width="48" height="24" rx="9" fill="#1b120e" stroke="#ff9f43" stroke-width="2.6" />
+      <polygon points="110,118 124,124 110,130" fill="#ff5454" />
+      <polygon points="144,118 130,124 144,130" fill="#ff5454" />
+      <!-- Roller casters -->
+      <circle cx="56" cy="174" r="11" fill="#3a4559" stroke="#141a26" stroke-width="4" />
+      <circle cx="136" cy="174" r="11" fill="#3a4559" stroke="#141a26" stroke-width="4" />
+      `,
+    )}
+
+    <!-- 6: Carrello Caricatore (charger — charging moving dolly/forklift) -->
+    ${frame(
+      6,
+      `
+      <ellipse cx="96" cy="184" rx="70" ry="8" fill="#1a120c" opacity="0.32" />
+      <!-- Heavy rubber wheels -->
+      <circle cx="56" cy="166" r="20" fill="#262c38" stroke="#11141c" stroke-width="5" />
+      <circle cx="56" cy="166" r="8" fill="#f7b731" />
+      <circle cx="134" cy="166" r="20" fill="#262c38" stroke="#11141c" stroke-width="5" />
+      <circle cx="134" cy="166" r="8" fill="#f7b731" />
+      <!-- Dolly chassis & stacked moving box -->
+      <rect x="30" y="92" width="108" height="68" rx="12" fill="url(#w3Helmet)" stroke="#1e130c" stroke-width="5.5" />
+      <!-- Stacked moving box on back -->
+      <rect x="36" y="54" width="66" height="44" rx="7" fill="url(#w3Cardboard)" stroke="#1e130c" stroke-width="4.8" />
+      <rect x="62" y="54" width="14" height="44" fill="#f5dfb3" opacity="0.8" />
+      <!-- Reinforced front ramming fork / bumper (right side!) -->
+      <path d="M 134 94 L 166 102 L 168 156 L 134 156 Z" fill="url(#w3Orange)" stroke="#1e130c" stroke-width="5" stroke-linejoin="round" />
+      <rect x="156" y="142" width="26" height="12" rx="4" fill="url(#w3Steel)" stroke="#11141c" stroke-width="4" />
+      <!-- Caution black/yellow stripes -->
+      <rect x="44" y="136" width="84" height="14" rx="3" fill="#1e130c" />
+      <rect x="52" y="138" width="12" height="10" fill="#f7b731" />
+      <rect x="76" y="138" width="12" height="10" fill="#f7b731" />
+      <rect x="100" y="138" width="12" height="10" fill="#f7b731" />
+      <!-- Fierce headlight eyes facing right -->
+      <polygon points="108,108 144,114 140,128 106,124" fill="#141824" stroke="#11141c" stroke-width="3" />
+      <circle cx="132" cy="120" r="6.5" fill="#ff3b5c" />
+      <circle cx="134" cy="118" r="2.2" fill="#fff6cc" />
+      `,
+    )}
+
+    <!-- 7: Armadio Scudato (shield_guard — heavy wardrobe door in front, weak hinge back!) -->
+    ${frame(
+      7,
+      `
+      <ellipse cx="96" cy="185" rx="58" ry="7" fill="#1a120c" opacity="0.32" />
+      <!-- Boots -->
+      <rect x="52" y="156" width="26" height="28" rx="7" fill="#3a4559" stroke="#141a26" stroke-width="4.5" />
+      <rect x="92" y="156" width="26" height="28" rx="7" fill="#4e5d75" stroke="#141a26" stroke-width="4.5" />
+      <!-- Exposed glowing blueprint/gold weak hinge on BACK (left side!) -->
+      <rect x="36" y="96" width="20" height="44" rx="7" fill="url(#w3Blueprint)" stroke="#141a26" stroke-width="4.5" />
+      <circle cx="46" cy="118" r="5.5" fill="#fff6b8" />
+      <!-- Mover bot body -->
+      <rect x="48" y="88" width="68" height="74" rx="14" fill="url(#w3Steel)" stroke="#141a26" stroke-width="5.2" />
+      <!-- Hard-hat head -->
+      <path d="M 54 88 C 54 50, 74 40, 92 40 C 112 40, 122 54, 120 88 Z" fill="url(#w3Helmet)" stroke="#141a26" stroke-width="5" />
+      <rect x="84" y="60" width="34" height="14" rx="5" fill="#141a26" />
+      <circle cx="98" cy="67" r="4" fill="#ffe66d" />
+      <circle cx="110" cy="67" r="4" fill="#ffe66d" />
+      <!-- Tall solid oak Wardrobe Door Shield in front (right side!) -->
+      <rect x="122" y="42" width="46" height="136" rx="8" fill="url(#w3Wood)" stroke="#21120a" stroke-width="5.5" />
+      <rect x="130" y="54" width="30" height="48" rx="4" fill="none" stroke="#d9a066" stroke-width="3.2" />
+      <rect x="130" y="114" width="30" height="50" rx="4" fill="none" stroke="#d9a066" stroke-width="3.2" />
+      <!-- Brass wardrobe handle -->
+      <circle cx="156" cy="106" r="6" fill="#ffe066" stroke="#21120a" stroke-width="2.5" />
+      `,
+    )}
+
+    <!-- 8: Rullo Salterino (hopper — bouncy paint roller on spring!) -->
+    ${frame(
+      8,
+      `
+      <ellipse cx="96" cy="185" rx="52" ry="7" fill="#1a120c" opacity="0.32" />
+      <!-- Coiled wire spring stem -->
+      <path d="M 76 126 L 116 138 L 74 150 L 118 162 L 82 174" fill="none" stroke="#141a26" stroke-width="14" stroke-linecap="round" stroke-linejoin="round" />
+      <path d="M 76 126 L 116 138 L 74 150 L 118 162 L 82 174" fill="none" stroke="url(#w3Steel)" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round" />
+      <!-- Orange paint handle base -->
+      <rect x="64" y="168" width="64" height="16" rx="8" fill="url(#w3Orange)" stroke="#1e130c" stroke-width="4.5" />
+      <!-- Plush blue-white paint roller drum head -->
+      <rect x="38" y="46" width="116" height="74" rx="28" fill="#f7fbff" stroke="#14233b" stroke-width="5.5" />
+      <!-- Fresh sky-blue paint coat on top (visual invite to bounce!) -->
+      <path d="M 46 68 C 52 46, 140 46, 146 68 L 146 82 C 132 90, 120 74, 108 84 C 96 94, 82 74, 68 84 C 58 90, 50 82, 46 78 Z" fill="url(#w3Blueprint)" />
+      <!-- Paint drips -->
+      <circle cx="62" cy="96" r="5" fill="#48c6ff" />
+      <circle cx="136" cy="94" r="4.5" fill="#48c6ff" />
+      <!-- Cheerful big eyes facing right -->
+      <circle cx="104" cy="92" r="12" fill="#ffffff" stroke="#14233b" stroke-width="3.8" />
+      <circle cx="128" cy="92" r="11" fill="#ffffff" stroke="#14233b" stroke-width="3.8" />
+      <circle cx="108" cy="92" r="5.5" fill="#14233b" />
+      <circle cx="131" cy="92" r="5" fill="#14233b" />
+      <circle cx="106" cy="89" r="2.2" fill="#ffffff" />
+      `,
+    )}
+  </svg>`;
+
+  const outFile = OUT('enemies/world3_enemies.png');
+  const previewFile = PREVIEW('world3-enemies-preview.png');
+  await renderSvgToPng(svg, width, s, outFile, previewFile, '#28455c');
+  console.log(
+    `Generated ${path.relative(ROOT, outFile)} (${width}x${s}, ${ENEMY_FRAME_COUNT} frames HD 192x192)`,
+  );
+}
+
 export const ENEMY_SHEET_GENERATORS = {
   world2: generateWorld2Enemies,
+  world3: generateWorld3Enemies,
 };

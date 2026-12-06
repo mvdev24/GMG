@@ -22,8 +22,9 @@
 - [x] Salvataggio locale su `localStorage` (`SaveSystem.ts`)
 - [x] Audio retro sintetizzato via Web Audio (`AudioSystem.ts`) con mute toggle
 - [x] Controlli touch su schermo per mobile/iPhone + tasto `PAD` di test su desktop
-- [ ] **Inventario / Album dei Ricordi**: schermata dedicata accessibile da Mappa/Titolo per rileggere tutti i Souvenir sbloccati e i dialoghi speciali
-- [ ] **Personalizzazione testi `[TODO_PERSONALIZE]`** dei Livelli 1-1, 1-2, 1-3 e Boss Mondo 1 con i ricordi reali della coppia
+- [x] **Inventario / Album dei Ricordi**: schermata dedicata (`MemoryAlbumScene.ts` + `src/data/souvenirs.ts`) accessibile da Mappa e Titolo per rileggere tutti i Souvenir sbloccati, consultare gli indizi di quelli mancanti e verificare le medaglie per livello
+- [ ] **Personalizzazione testi `[TODO_PERSONALIZE]`** dei Livelli 1-1..3-2 e Boss Mondi 1–2 con i ricordi reali della coppia
+- [ ] **Revisione giocabilità Mobile & UX iPhone Safari** *(TODO dopo test reale su GitHub Pages)*: verificare su iPhone reale ergonomia D-Pad / pulsanti touch, dimensioni/posizionamento in portrait e landscape, reattività salti e leggibilità HUD/dialoghi.
 
 ---
 
@@ -100,7 +101,26 @@
      - Input touch a latenza ridotta in `src/systems/MobileGamepad.ts` & `src/styles/mobile.css`: eventi nativi `touchstart`/`touchmove`/`touchend` (`{ passive: false }`) con fallback pointer desktop, `DOMRect` del D-Pad cachato (zero layout reflow durante lo slide), `translate3d` GPU-composited sul thumb puck, deadzone ridotta (`0.11`) e rimozione di `backdrop-filter: blur` / animazioni `box-shadow`.
      - Cache stringhe countdown in `src/scenes/UIScene.ts` (evita upload WebGL `texImage2D` a 60Hz) e accelerazione/camera più reattive in `src/core/Constants.ts`, `src/entities/Player.ts` e `src/scenes/LevelScene.ts`.
   5. Aggiunti 6 nuovi test Vitest (53 totali) per D-Pad slide-to-steer + deadzone, calcolo layout Desktop/Landscape/Portrait, visibilità gamepad tra scene/Pausa/PAD, etichette dinamiche, rilevamento banner iOS Safari, integrazione PWA/DOM e chunking/baking performance mobile, verificati con `npm test` e `npm run build` (0 errori TypeScript).
-- **PROSSIMO TASK**: **Task 3.A (Album dei Ricordi)** oppure **Task 4.3 (Mondo 3: *Building Our World*)** + personalizzazione `[TODO_PERSONALIZE]`.
+- **Task 3.A — Album dei Ricordi & Menu Souvenir (completato)**:
+  1. Creato il catalogo centralizzato e data-driven `src/data/souvenirs.ts` (`REGISTERED_LEVELS`, `SOUVENIR_CATALOG`, `extractSouvenirCatalog`, `buildAlbumProgress`), che estrae automaticamente i 18 Souvenir unici dai livelli registrati (`1-1..2-3`, pronto per i Mondi 3–8) con badge tematici, indizi per i ricordi bloccati (`Nascosto in X-Y · Nome Livello`) e calcolo completo di progressi globali e Medaglie per mondo/livello tramite `computeLevelMedalsFromRecord`.
+  2. Creata `src/scenes/MemoryAlbumScene.ts` (registrata in `Constants.ts` come `SCENES.MEMORY_ALBUM` e in `main.ts`, Full HD `1920x1080` con `setupHdCamera(this)` e `uiTextStyle()`, navigabile da tastiera `←/→/ESC`, mouse e touch iPhone con `scene:active` per tenere nascosto il gamepad):
+     - Header con pulsante di ritorno contestuale (`← TITOLO` / `← MAPPA`) e riepilogo globale (`★ Journey Stars`, `● Monete`, `◈ Souvenir X/Y`, `✦ Medaglie`).
+     - Tab per tutti gli 8 Mondi (Mondo 1 *The Beginning*, Mondo 2 *The First Escape* e anteprima dedicata per i Mondi 3–8 in arrivo) + barra Medaglie per livello (`★ ◈ ●`).
+     - Griglia 3×3 di **Polaroid dei Ricordi**: quelle sbloccate mostrano ritratto HD, badge, titolo e modale completa con navigazione `← PRECEDENTE` / `SUCCESSIVO →`; quelle bloccate mostrano un'ombra misteriosa con l'indizio del livello da esplorare.
+  3. Collegato il pulsante **`◈ ALBUM DEI RICORDI`** in `TitleScene.ts` (sostituendo anche il conteggio hardcoded con `SOUVENIR_CATALOG.length`) e nella barra superiore di `WorldMapScene.ts` (aprendo direttamente sul tab del mondo selezionato).
+  4. Aggiunti 3 nuovi test Vitest (56 totali) in `src/__tests__/game.test.ts` per integrità dei 18 Souvenir senza duplicati, calcolo `buildAlbumProgress` (sbloccati/bloccati, stelle, monete, medaglie per mondo) e wiring scene/pulsanti; verificati con `npm test` e `npm run build` (0 errori TypeScript).
+- **Task 4.3a — Mondo 3: *Building Our World* (Acquisto e Ristrutturazione di Casa: Nuove Abilità, Estetica/Bestiario Cantiere & Livelli 3-1 e 3-2) (completato)**:
+  1. **Nuove Abilità del Mondo 3 (`unlockWorldId: 3`)** in `src/data/abilities.ts`, `src/systems/SaveSystem.ts` (migrazione retrocompatibile per salvataggi con Mondo 3 già sbloccato), `src/entities/Player.ts`, `src/entities/Enemy.ts`, `src/entities/EnemyBehaviors.ts`, `src/systems/ConstructionController.ts`, `src/scenes/LevelScene.ts`, `src/scenes/UIScene.ts` e `src/systems/MobileGamepad.ts`:
+     - **Matteo — `breaker_smash` (Martello da Cantiere)**: potenzia `[E]` / `ABILITÀ` spaccando blocchi/muri di mattoni fragili (`breakableBlocks`) con animazione, detriti, micro-shake, hit-stop e SFX, e sbalzando/stordendo i nemici vicini (in aggiunta a Impulso Esploratore e Doppio Salto).
+     - **Gloria — `blueprint_block` (Blocco Progetto)**: premendo `[E]` / `ABILITÀ` lontano da un terminale (e senza `camera_flash` attivo), piazza davanti a sé una piattaforma blueprint temporanea (solida dall'alto, durata `5.5s`, max 1 attiva alla volta con mini-barra timer e lampeggio di avviso negli ultimi `1.6s`), integrata nei toast di sblocco, nell'HUD (`UIScene`) e nelle etichette dinamiche del touch gamepad (`MARTELLO` / `BLOCCO`).
+  2. **Estetica HD-2D, Bestiario & Musica Cantiere**:
+     - Estesi `scripts/generate-world-assets.mjs` (`world3` in `WORLD_GENERATORS`) e `scripts/process-ai-art.mjs` per generare `public/assets/worlds/world3_tiles.png` (24 tile HD `64x64`, RGBA 32-bit filtro `LINEAR` scalati `0.5x`: mattoni rossi/caldi, pavimento legno/cemento, finestre luminose di casa nuova, impalcature 3-slice, scatoloni del trasloco 3-slice, muro di mattoni fragili, ponte blueprint azzurro, chiodi/pericoli, quadri elettrici Off/On, faretti/lampade da cantiere).
+     - Esteso `scripts/generate-enemy-assets.mjs` (`world3` in `ENEMY_SHEET_GENERATORS`) per generare `public/assets/enemies/world3_enemies.png` (9 frame HD `192x192`, filtro `LINEAR`: Scatolone-Guscio, Lanciatore di Mattoni, Betoniera-Torretta, Trapano-Drone, Guscio Scatolone, Chiodo Spinoso, Carrello Caricatore, Armadio Scudato, Rullo Salterino), collegato in `BootScene.ts` e `resolveEnemyTextureKey()` (`enemyTheme: 'construction_site'`).
+     - Estesi `src/systems/ParallaxBackdrop.ts` (pre-baking in `RenderTexture` a chunk `<= 1024px` per 60fps su iPhone Safari: cielo azzurro/arancio luminoso, sole e nuvole morbide, gru e tetti in silhouette, case in ristrutturazione con impalcature, foschia calda) e `src/systems/AtmosphereSystem.ts` (pulviscolo caldo da cantiere + `emitBrickSmashDebris` & `emitBlueprintBuild`).
+     - Aggiunti in `src/systems/AudioSystem.ts` la colonna sonora chiptune `world3` (ritmo allegro e operoso in Sol maggiore) e gli SFX `playBreakerSmash` e `playBlueprintBlock`.
+  3. **Primi 2 livelli giocabili del Mondo 3**: creati `src/data/levels/world3_level1.ts` (**3-1: *Blueprints & Bricks***, focalizzato su `breakableBlocks` + Martello da Cantiere, impalcature, trampolini, piattaforme a crollo, P-Switch e 3 Souvenir `[TODO_PERSONALIZE]`) e `src/data/levels/world3_level2.ts` (**3-2: *Moving Day***, focalizzato su `blueprint_block` di Gloria + Doppio Salto, 2 P-Switch, blocchi `?` con Scudo Luce / Flash Fotocamera / Stella Sprint e 3 Souvenir `[TODO_PERSONALIZE]`). Aggiornati `src/data/worlds.ts` (`3-1` e `3-2` con `implemented: true`, `3-3: Home Sweet Boss` con `implemented: false`), `src/data/souvenirs.ts` (24 Souvenir unici nell'Album dei Ricordi), `LevelScene.ts` e progressione `3-1 → 3-2` in `SaveSystem.ts`.
+  4. Aggiunti 4 nuovi test Vitest (60 totali) per `breaker_smash` e `blueprint_block` (sblocco al Mondo 3, migrazione retrocompatibile, posizionamento/sostituzione/lampeggio/scadenza, rottura blocchi fragili e stordimento nemici), asset/audio `world3`, integrità `32x32` di `3-1` e `3-2`, progressione `3-1 → 3-2` e catalogo Souvenir da `24` voci; verificati con `npm test` e `npm run build` (0 errori TypeScript).
+- **PROSSIMO TASK**: **Task 4.3b (Completamento Mondo 3: Livello 3-3 *Home Sweet Boss* & Boss Cantiere)** oppure **Task 3.B (Tiled Tilemaps)** + personalizzazione `[TODO_PERSONALIZE]`.
 - Character Bible: [08-CHARACTER-BIBLE.md](08-CHARACTER-BIBLE.md); decisioni: [07-DECISIONS.md](07-DECISIONS.md)
 - **Qualità grafica**: vedi [05-ART-UPGRADE-PLAN.md](05-ART-UPGRADE-PLAN.md) (ART-0 → ART-3)
 - **Dinamiche di gioco, abilità, nemici**: vedi [06-GAMEPLAY-DYNAMICS.md](06-GAMEPLAY-DYNAMICS.md) (GP-1 → GP-5)
@@ -109,8 +129,8 @@
 
 Scegli un singolo pacchetto per aprire una nuova sessione mirata:
 
-1. **Task 3.A — Album dei Ricordi & Menu Souvenir**
-   - Creare `MemoryAlbumScene.ts` per visualizzare i Souvenir raccolti, statistiche per livello e frasi sbloccate.
+1. **Task 3.A — Album dei Ricordi & Menu Souvenir** ✅ *Completato*
+   - Creati `src/data/souvenirs.ts` e `src/scenes/MemoryAlbumScene.ts` per visualizzare i Souvenir in griglia Polaroid, indizi per i ricordi nascosti, riepilogo globale e medaglie per livello, accessibili da `TitleScene` e `WorldMapScene`.
 2. **Task 3.B — Potenziamento Level Engine per Tiled Tilemaps**
    - Permettere a `LevelScene.ts` di caricare direttamente livelli complessi esportati da Tiled (`.json`) oltre alla definizione TS.
 3. **Task 4.1 — Completamento Mondo 1 (*The Beginning*: Livelli 1-2 e 1-3 + Boss)** ✅ *Completato*
@@ -119,5 +139,5 @@ Scegli un singolo pacchetto per aprire una nuova sessione mirata:
    - Completati `world2_tiles.png`, fondale tramonto toscano, abilità Doppio Salto + Mappa Tattica, livelli `2-1` (*Tuscan Hills*), `2-2` (*Sunset Borgo*), `2-3` (*Cypress Ridge & Boss*) e Boss finale *La Sentinella del Borgo* con sblocco del Mondo 3.
 5. **Task 4.3–4.8 — Mondi 3 → 8**
    - Un pacchetto dedicato per ciascun mondo (*Building Our World*, *Europe Adventures*, *Mountains & Trails*, *Japan Quest*, *Faraway Worlds*, *Scotland & Beyond*).
-6. **Task 5.A — Polish Audio, PWA Offline & Icone iOS + Test Safari iPhone**
-   - Service Worker offline per PWA, icone touch ad alta risoluzione (`apple-touch-icon`), ottimizzazione Safe Area su iPhone e pagina iniziale regalo + QR Code.
+6. **Task 5.A — Polish Mobile, Audio, PWA Offline & Test Finale Safari iPhone**
+   - Service Worker offline per PWA, pagina iniziale regalo + QR Code, e **revisione finale della parte mobile / ergonomia touch / usabilità su iPhone Safari** sulla base del feedback reale da GitHub Pages.

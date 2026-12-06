@@ -174,11 +174,30 @@ export function resolveAbilityButtonPresentation(input: {
   }
 
   if (input.characterId === 'gloria') {
+    const hasBlueprint = input.unlockedAbilities?.includes('blueprint_block') ?? false;
     const hasTactical = input.unlockedAbilities?.includes('tactical_map') ?? false;
+    if (hasBlueprint) {
+      return {
+        label: 'ABILITÀ',
+        subLabel: 'BLOCCO',
+        accentColor: '#48c6ff',
+        isFlash: false,
+      };
+    }
     return {
       label: 'ABILITÀ',
       subLabel: hasTactical ? 'MAPPA' : 'STRATEGIA',
       accentColor: CHARACTERS.gloria.accentColor,
+      isFlash: false,
+    };
+  }
+
+  const hasBreaker = input.unlockedAbilities?.includes('breaker_smash') ?? false;
+  if (hasBreaker) {
+    return {
+      label: 'ABILITÀ',
+      subLabel: 'MARTELLO',
+      accentColor: '#ff9f43',
       isFlash: false,
     };
   }

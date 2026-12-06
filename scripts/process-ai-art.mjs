@@ -13,12 +13,14 @@ import {
   buildWorld1ExtraEnemySvg,
   ENEMY_FRAME_COUNT,
   generateWorld2Enemies,
+  generateWorld3Enemies,
 } from './generate-enemy-assets.mjs';
 import {
   generateEnvironmentalMechanics,
   generateHdCollectibles,
   generateWorld1Tiles,
   generateWorld2Tiles,
+  generateWorld3Tiles,
 } from './generate-world-assets.mjs';
 
 const ROOT = process.cwd();
@@ -317,16 +319,18 @@ async function main() {
   }
   await writeSheet(psheet, pw, ph, OUT('ui/portraits.png'), PREVIEW('portraits-preview.png'));
 
-  // --- Nemici HD: 9 frame 192x192 (Mondo 1 Tech + Mondo 2 Toscana) ---
+  // --- Nemici HD: 9 frame 192x192 (Mondo 1 Tech + Mondo 2 Toscana + Mondo 3 Cantiere) ---
   await generateHdEnemies();
   await generateWorld2Enemies();
+  await generateWorld3Enemies();
 
   // --- Blocchi interattivi (?) e Power-up Scudo HD (64x64) ---
   await generateHdInteractiveAssets();
 
-  // --- Tileset HD Mondi 1–2, Collezionabili & Meccaniche Ambientali HD (64x64) da generate-world-assets.mjs ---
+  // --- Tileset HD Mondi 1–3, Collezionabili & Meccaniche Ambientali HD (64x64) da generate-world-assets.mjs ---
   await generateWorld1Tiles();
   await generateWorld2Tiles();
+  await generateWorld3Tiles();
   await generateHdCollectibles();
   await generateEnvironmentalMechanics();
 

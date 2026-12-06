@@ -15,10 +15,18 @@ import {
 } from '@/core/Constants';
 import { isDebugUnlockAll, resolveDebugLevelId, setDebugUnlockAll } from '@/core/DebugTools';
 import {
+  BLUEPRINT_BLOCK_DURATION_MS,
+  BLUEPRINT_BLOCK_WARNING_MS,
   canPerformDoubleJump,
+  computeBlueprintBlockPlacement,
   computeTacticalTimeScale,
+  createBlueprintBlockState,
   formatCharacterHudAbilityHint,
   getAbilitiesUnlockedForWorlds,
+  getNewlyUnlockedAbilitiesForWorld,
+  isBreakableBlockInSmashRange,
+  placeBlueprintBlock,
+  stepBlueprintBlock,
   TACTICAL_MAP_DURATION_MS,
   TACTICAL_MAP_RADIUS,
   TACTICAL_MAP_SLOW_FACTOR,
@@ -30,6 +38,16 @@ import { WORLD1_LEVEL3 } from '@/data/levels/world1_level3';
 import { WORLD2_LEVEL1 } from '@/data/levels/world2_level1';
 import { WORLD2_LEVEL2 } from '@/data/levels/world2_level2';
 import { WORLD2_LEVEL3 } from '@/data/levels/world2_level3';
+import { WORLD3_LEVEL1 } from '@/data/levels/world3_level1';
+import { WORLD3_LEVEL2 } from '@/data/levels/world3_level2';
+import {
+  buildAlbumProgress,
+  extractSouvenirCatalog,
+  getSouvenirById,
+  getSouvenirsForWorld,
+  REGISTERED_LEVELS,
+  SOUVENIR_CATALOG,
+} from '@/data/souvenirs';
 import type { LevelDefinition } from '@/data/types';
 import { WORLDS, getNextLevelInWorld, getWorldById } from '@/data/worlds';
 import {
@@ -65,6 +83,7 @@ import {
 } from '@/entities/EnemyBehaviors';
 import bootSceneSource from '@/scenes/BootScene.ts?raw';
 import levelSceneSource from '@/scenes/LevelScene.ts?raw';
+import memoryAlbumSceneSource from '@/scenes/MemoryAlbumScene.ts?raw';
 import titleSceneSource from '@/scenes/TitleScene.ts?raw';
 import uiSceneSource from '@/scenes/UIScene.ts?raw';
 import victorySceneSource from '@/scenes/VictoryCutsceneScene.ts?raw';
@@ -892,7 +911,9 @@ describe('Task 4.2a — World 2 (Tuscany) Multi-Tileset & Levels 2-1, 2-2 Integr
     expect(resolveDebugLevelId(WORLDS, '?level=2-1', true)).toBe('world2_level1');
     expect(resolveDebugLevelId(WORLDS, '?level=world2_level2', true)).toBe('world2_level2');
     expect(resolveDebugLevelId(WORLDS, '?level=world2_level3', true)).toBe('world2_level3');
-    expect(resolveDebugLevelId(WORLDS, '?level=world3_level1', true)).toBeNull();
+    expect(resolveDebugLevelId(WORLDS, '?level=world3_level1', true)).toBe('world3_level1');
+    expect(resolveDebugLevelId(WORLDS, '?level=world3_level3', true)).toBeNull();
+    expect(resolveDebugLevelId(WORLDS, '?level=world4_level1', true)).toBeNull();
     expect(resolveDebugLevelId(WORLDS, '?level=2-1', false)).toBeNull();
 
     setDebugUnlockAll(false);
@@ -1528,8 +1549,9 @@ describe('GP-3b — Thematic Bestiary & 4 New Enemy Archetypes', () => {
     expect(resolveEnemyTextureKey(2)).toBe('world2_enemies');
     expect(resolveEnemyTextureKey(1, 'tuscany_borgo')).toBe('world2_enemies');
     expect(resolveEnemyTextureKey(2, 'lockdown_tech')).toBe('enemies');
-    // Future Worlds 3-8 fall back cleanly until their sheets are registered
-    expect(resolveEnemyTextureKey(3)).toBe('enemies');
+    // World 3 uses construction_site sheet; future Worlds 4-8 fall back cleanly
+    expect(resolveEnemyTextureKey(3)).toBe('world3_enemies');
+    expect(resolveEnemyTextureKey(4)).toBe('enemies');
     expect(resolveEnemyTextureKey(8)).toBe('enemies');
 
     expect(getWorldById(1)?.enemyTheme).toBe('lockdown_tech');
@@ -2299,5 +2321,424 @@ describe('Mobile / iPhone Safari Fullscreen, Portrait/Landscape Layout & Touch G
     expect(uiSceneSource).toContain('lastTimerStatusText');
     expect(uiSceneSource).toContain('lastFlashPowerText');
     expect(uiSceneSource).toContain('lastStarPowerText');
+  });
+});
+
+describe('Task 3.A — Memory Album & Souvenir Catalog', () => {
+  it('extracts 24 unique souvenirs across registered levels 1-1..3-2 without duplicates', () => {
+    expect(REGISTERED_LEVELS).toHaveLength(8);
+    expect(SOUVENIR_CATALOG).toHaveLength(24);
+    expect(extractSouvenirCatalog(REGISTERED_LEVELS)).toHaveLength(24);
+
+    const uniqueIds = new Set(SOUVENIR_CATALOG.map((s) => s.id));
+    expect(uniqueIds.size).toBe(24);
+
+    const world1Souvenirs = getSouvenirsForWorld(1);
+    const world2Souvenirs = getSouvenirsForWorld(2);
+    const world3Souvenirs = getSouvenirsForWorld(3);
+    expect(world1Souvenirs).toHaveLength(9);
+    expect(world2Souvenirs).toHaveLength(9);
+    expect(world3Souvenirs).toHaveLength(6);
+    expect(getSouvenirsForWorld(4)).toHaveLength(0);
+
+    for (const entry of SOUVENIR_CATALOG) {
+      expect(entry.title.length).toBeGreaterThan(0);
+      expect(entry.description.length).toBeGreaterThan(0);
+      expect(entry.lockedHint).toBe(`Nascosto in ${entry.levelCode} · ${entry.levelName}`);
+      expect(entry.badge.symbol.length).toBeGreaterThan(0);
+      expect(entry.badge.tag.length).toBeGreaterThan(0);
+      expect(entry.badge.portraitFrame).toBeGreaterThanOrEqual(0);
+      expect(entry.badge.portraitFrame).toBeLessThanOrEqual(11);
+      expect(getSouvenirById(entry.id)?.id).toBe(entry.id);
+    }
+  });
+
+  it('computes album progress (unlocked vs locked, global counters, and per-world medals)', () => {
+    const saveSys = new SaveSystem(new MemoryStorage());
+
+    // Fresh save: 0 unlocked, all 8 worlds represented
+    const initial = buildAlbumProgress(saveSys.loadSave());
+    expect(initial.totalSouvenirs).toBe(24);
+    expect(initial.unlockedSouvenirs).toBe(0);
+    expect(initial.totalStars).toBe(0);
+    expect(initial.totalPossibleStars).toBe(8);
+    expect(initial.totalCoins).toBe(0);
+    expect(initial.earnedMedals).toBe(0);
+    expect(initial.totalMedals).toBe(24);
+    expect(initial.completionPercent).toBe(0);
+    expect(initial.worlds).toHaveLength(8);
+    expect(initial.worlds[0].implemented).toBe(true);
+    expect(initial.worlds[1].implemented).toBe(true);
+    expect(initial.worlds[2].implemented).toBe(true);
+    expect(initial.worlds[3].implemented).toBe(false);
+
+    // Complete 1-1 with all 3 souvenirs and high coins (>=80%), 1-2 with 1 souvenir, 1-3 with 0, and 2-1 with 2 souvenirs
+    const l11Totals = countLevelTotals(WORLD1_LEVEL1);
+    const l11Souvenirs = getSouvenirsForWorld(1)
+      .filter((s) => s.levelId === 'world1_level1')
+      .map((s) => s.id);
+    const l12FirstSouvenir = getSouvenirsForWorld(1).find(
+      (s) => s.levelId === 'world1_level2',
+    )!;
+    const l21Souvenirs = getSouvenirsForWorld(2)
+      .filter((s) => s.levelId === 'world2_level1')
+      .slice(0, 2)
+      .map((s) => s.id);
+
+    saveSys.saveLevelCompletion({
+      levelId: 'world1_level1',
+      worldId: 1,
+      coins: l11Totals.totalCoins,
+      souvenirs: l11Souvenirs,
+      timeSeconds: 85,
+    });
+    saveSys.saveLevelCompletion({
+      levelId: 'world1_level2',
+      worldId: 1,
+      coins: 10,
+      souvenirs: [l12FirstSouvenir.id],
+      timeSeconds: 110,
+    });
+    saveSys.saveLevelCompletion({
+      levelId: 'world1_level3',
+      worldId: 1,
+      coins: 5,
+      souvenirs: [],
+      timeSeconds: 140,
+    });
+    saveSys.saveLevelCompletion({
+      levelId: 'world2_level1',
+      worldId: 2,
+      coins: 12,
+      souvenirs: l21Souvenirs,
+      timeSeconds: 95,
+    });
+
+    const progress = buildAlbumProgress(saveSys.loadSave());
+    expect(progress.totalStars).toBe(4);
+    expect(progress.totalCoins).toBe(l11Totals.totalCoins + 10 + 5 + 12);
+    expect(progress.unlockedSouvenirs).toBe(6);
+    expect(progress.totalSouvenirs).toBe(24);
+    expect(progress.completionPercent).toBe(25);
+
+    // World 1 medals: 1-1 earned 3/3, 1-2 earned 1/3 (completed), 1-3 earned 1/3 (completed) => 5/9
+    const w1 = progress.worlds[0];
+    expect(w1.unlockedSouvenirsCount).toBe(4);
+    expect(w1.totalSouvenirsCount).toBe(9);
+    expect(w1.earnedMedals).toBe(5);
+    expect(w1.totalMedals).toBe(9);
+    expect(w1.souvenirs.filter((s) => s.unlocked)).toHaveLength(4);
+    expect(w1.souvenirs.filter((s) => !s.unlocked)).toHaveLength(5);
+    expect(w1.levels[0].medals.earnedCount).toBe(3);
+    expect(w1.levels[1].medals.earnedCount).toBe(1);
+
+    // World 2 unlocked after 1-3, 2-1 completed (1/3 medals) with 2 souvenirs
+    const w2 = progress.worlds[1];
+    expect(w2.worldUnlocked).toBe(true);
+    expect(w2.unlockedSouvenirsCount).toBe(2);
+    expect(w2.earnedMedals).toBe(1);
+    expect(progress.earnedMedals).toBe(6);
+  });
+
+  it('registers MemoryAlbumScene in Constants/main and wires Album buttons in TitleScene and WorldMapScene', () => {
+    expect(SCENES.MEMORY_ALBUM).toBe('MemoryAlbumScene');
+    expect(mainTsSource).toContain('MemoryAlbumScene');
+    expect(memoryAlbumSceneSource).toContain('setupHdCamera(this)');
+    expect(memoryAlbumSceneSource).toContain('uiTextStyle(');
+    expect(memoryAlbumSceneSource).toContain("EventBus.emit('scene:active', { scene: SCENES.MEMORY_ALBUM })");
+    expect(titleSceneSource).toContain('ALBUM DEI RICORDI');
+    expect(titleSceneSource).toContain('SCENES.MEMORY_ALBUM');
+    expect(worldMapSceneSource).toContain('ALBUM DEI RICORDI');
+    expect(worldMapSceneSource).toContain('SCENES.MEMORY_ALBUM');
+  });
+});
+
+describe('Task 4.3a — World 3 (Building Our World): Abilities, Assets, Audio & Levels 3-1 / 3-2', () => {
+  it('auto-unlocks breaker_smash and blueprint_block at World 3 (including retrocompatible save migration) and updates HUD/Gamepad labels', () => {
+    const newlyW3 = getNewlyUnlockedAbilitiesForWorld(3);
+    expect(newlyW3.map((a) => a.id)).toEqual(['breaker_smash', 'blueprint_block']);
+
+    const w3Abilities = getAbilitiesUnlockedForWorlds([1, 2, 3]);
+    expect(w3Abilities).toContain('breaker_smash');
+    expect(w3Abilities).toContain('blueprint_block');
+    expect(w3Abilities).toContain('double_jump');
+    expect(w3Abilities).toContain('tactical_map');
+
+    // Retrocompatible migration: existing v3 save with World 3 unlocked but only W1/W2 abilities stored
+    const storage = new MemoryStorage();
+    storage.setItem(
+      SAVE_STORAGE_KEY,
+      JSON.stringify({
+        version: CURRENT_SAVE_VERSION,
+        lastPlayedCharacter: 'matteo',
+        unlockedWorldIds: [1, 2, 3],
+        unlockedAbilityIds: ['explorer_pulse', 'strategic_connection', 'double_jump', 'tactical_map'],
+        levels: {
+          world2_level3: {
+            completed: true,
+            stars: 1,
+            bestCoins: 24,
+            souvenirs: ['souvenir_tuscan_farewell'],
+            bestTimeSeconds: 185,
+          },
+        },
+        relaxMode: false,
+      }),
+    );
+
+    const sys = new SaveSystem(storage);
+    const migrated = sys.loadSave();
+    expect(migrated.unlockedAbilityIds).toContain('breaker_smash');
+    expect(migrated.unlockedAbilityIds).toContain('blueprint_block');
+    expect(sys.hasAbility('breaker_smash')).toBe(true);
+    expect(sys.hasAbility('blueprint_block')).toBe(true);
+
+    // HUD & MobileGamepad dynamic labels reflect World 3 abilities clearly
+    expect(formatCharacterHudAbilityHint('matteo', migrated.unlockedAbilityIds)).toContain(
+      'Martello',
+    );
+    expect(formatCharacterHudAbilityHint('matteo', migrated.unlockedAbilityIds)).toContain(
+      'Doppio Salto',
+    );
+    expect(formatCharacterHudAbilityHint('gloria', migrated.unlockedAbilityIds)).toContain(
+      'Blocco',
+    );
+    expect(formatCharacterHudAbilityHint('gloria', migrated.unlockedAbilityIds)).toContain('Mappa');
+
+    const matteoPadW3 = resolveAbilityButtonPresentation({
+      characterId: 'matteo',
+      unlockedAbilities: migrated.unlockedAbilityIds,
+      cameraFlashActive: false,
+    });
+    expect(matteoPadW3).toMatchObject({
+      label: 'ABILITÀ',
+      subLabel: 'MARTELLO',
+      isFlash: false,
+    });
+
+    const gloriaPadW3 = resolveAbilityButtonPresentation({
+      characterId: 'gloria',
+      unlockedAbilities: migrated.unlockedAbilityIds,
+      cameraFlashActive: false,
+    });
+    expect(gloriaPadW3).toMatchObject({
+      label: 'ABILITÀ',
+      subLabel: 'BLOCCO',
+      isFlash: false,
+    });
+
+    // Camera Flash still overrides World 3 gamepad label while active
+    const flashOverride = resolveAbilityButtonPresentation({
+      characterId: 'gloria',
+      unlockedAbilities: migrated.unlockedAbilityIds,
+      cameraFlashActive: true,
+      cameraFlashShots: 3,
+    });
+    expect(flashOverride.label).toBe('FLASH!');
+  });
+
+  it('handles breaker_smash fragile block range + enemy stun and blueprint_block placement, max-1 replace, blink warning & expiry', () => {
+    // 1. Matteo breaker_smash range checks
+    const wall = { x: 448, y: 640, width: 32, height: 96 };
+    // Facing right just in front of wall -> hits!
+    expect(isBreakableBlockInSmashRange(380, 680, 1, wall)).toBe(true);
+    // Too far away -> misses
+    expect(isBreakableBlockInSmashRange(240, 680, 1, wall)).toBe(false);
+    // Too far vertically -> misses
+    expect(isBreakableBlockInSmashRange(400, 480, 1, wall)).toBe(false);
+    // Facing away at distance -> misses
+    expect(isBreakableBlockInSmashRange(380, 680, -1, wall)).toBe(false);
+
+    // Enemy behavior hammer hooks stun/disarm/jam cleanly
+    expect(createEnemyBehavior('charger').onHammerSmash?.(1000)?.label).toBe('STORDITO!');
+    expect(createEnemyBehavior('shield_guard').onHammerSmash?.(1000)?.label).toBe('SCUDO ROTTO!');
+    expect(createEnemyBehavior('turret').onHammerSmash?.(1000)?.label).toBe('STORDITA!');
+    expect(createEnemyBehavior('spiky').onHammerSmash?.(1000)?.label).toBe('SBALZATO!');
+
+    // 2. Gloria blueprint_block lifecycle (~5.5s, max 1 active, warning blink, expiry)
+    expect(BLUEPRINT_BLOCK_DURATION_MS).toBe(5500);
+    let state = createBlueprintBlockState();
+    expect(state.active).toBe(false);
+
+    const groundPlace = computeBlueprintBlockPlacement({
+      playerX: 400,
+      playerBottomY: 736,
+      facing: 1,
+      isGrounded: true,
+      levelWidth: 6720,
+      levelHeight: 864,
+    });
+    expect(groundPlace.x).toBeGreaterThan(400);
+    expect(groundPlace.y).toBeLessThan(736);
+    expect(groundPlace.width).toBe(96);
+    expect(groundPlace.height).toBe(32);
+
+    // Clamps safely within left/right level bounds
+    const leftEdgePlace = computeBlueprintBlockPlacement({
+      playerX: 24,
+      playerBottomY: 736,
+      facing: -1,
+      isGrounded: true,
+      levelWidth: 6720,
+      levelHeight: 864,
+    });
+    expect(leftEdgePlace.x).toBeGreaterThanOrEqual(16);
+
+    state = placeBlueprintBlock(1000, groundPlace);
+    expect(state.active).toBe(true);
+    expect(state.expiresAtMs).toBe(1000 + BLUEPRINT_BLOCK_DURATION_MS);
+
+    // Mid-life: active, no warning blink yet
+    let step = stepBlueprintBlock(state, 3500);
+    expect(step.expired).toBe(false);
+    expect(step.warningActive).toBe(false);
+    expect(step.remainingMs).toBe(3000);
+
+    // Final warning window (~1.6s): blinks before vanishing
+    step = stepBlueprintBlock(state, 1000 + BLUEPRINT_BLOCK_DURATION_MS - BLUEPRINT_BLOCK_WARNING_MS + 100);
+    expect(step.expired).toBe(false);
+    expect(step.warningActive).toBe(true);
+
+    // Re-placing replaces previous position & refreshes timer (max 1 active)
+    const airPlace = computeBlueprintBlockPlacement({
+      playerX: 820,
+      playerBottomY: 560,
+      facing: -1,
+      isGrounded: false,
+      levelWidth: 6720,
+      levelHeight: 864,
+    });
+    state = placeBlueprintBlock(5200, airPlace);
+    expect(state.x).toBe(airPlace.x);
+    expect(state.expiresAtMs).toBe(5200 + BLUEPRINT_BLOCK_DURATION_MS);
+
+    // Expires cleanly when duration elapses
+    step = stepBlueprintBlock(state, 5200 + BLUEPRINT_BLOCK_DURATION_MS);
+    expect(step.expired).toBe(true);
+    expect(step.state.active).toBe(false);
+  });
+
+  it('registers World 3 HD tileset, enemy spritesheet, baked parallax chunks, and world3 audio/SFX', () => {
+    expect(bootSceneSource).toContain("'assets/worlds/world3_tiles.png'");
+    expect(bootSceneSource).toContain("'assets/enemies/world3_enemies.png'");
+    expect(levelSceneSource).toContain('world3_level1: WORLD3_LEVEL1');
+    expect(levelSceneSource).toContain('world3_level2: WORLD3_LEVEL2');
+    expect(levelSceneSource).toContain("if (worldId === 3) return 'world3_tiles'");
+    expect(parallaxBackdropSource).toContain('buildWorld3ConstructionParallax');
+
+    expect(getWorldById(3)?.enemyTheme).toBe('construction_site');
+    expect(resolveEnemyTextureKey(3)).toBe('world3_enemies');
+    expect(resolveEnemyTextureKey(1, 'construction_site')).toBe('world3_enemies');
+
+    // Distinct world3 music track & new SFX
+    expect(resolveWorldMusicTrack(3)).toBe('world3');
+    expect(MUSIC_TRACKS.world3.melody).not.toEqual(MUSIC_TRACKS.world1.melody);
+    expect(MUSIC_TRACKS.world3.melody).not.toEqual(MUSIC_TRACKS.world2.melody);
+    expect(MUSIC_TRACKS.world3.melody).not.toEqual(MUSIC_TRACKS.boss.melody);
+
+    const audio = new RetroAudioSystem();
+    audio.startMusic('world3');
+    expect(audio.getCurrentTrack()).toBe('world3');
+    expect(() => {
+      audio.playBreakerSmash();
+      audio.playBlueprintBlock();
+    }).not.toThrow();
+    audio.stopMusic();
+  });
+
+  it('validates 32x32 integrity of Levels 3-1 and 3-2, progression 3-1 -> 3-2, and 24-souvenir Memory Album catalog', () => {
+    const world3 = getWorldById(3);
+    expect(world3?.name).toBe('Building Our World');
+    expect(world3?.levels.map((l) => l.id)).toEqual([
+      'world3_level1',
+      'world3_level2',
+      'world3_level3',
+    ]);
+    expect(world3?.levels[0].implemented).toBe(true);
+    expect(world3?.levels[1].implemented).toBe(true);
+    expect(world3?.levels[2].implemented).toBe(false);
+    expect(getNextLevelInWorld('world3_level1')?.id).toBe('world3_level2');
+    expect(getNextLevelInWorld('world3_level2')?.id).toBe('world3_level3');
+
+    // Full 32x32 structural integrity on both levels
+    expect(WORLD3_LEVEL1.id).toBe('world3_level1');
+    expect(WORLD3_LEVEL1.name).toBe('Blueprints & Bricks');
+    assertWorldLevelIntegrity(WORLD3_LEVEL1, 3);
+
+    expect(WORLD3_LEVEL2.id).toBe('world3_level2');
+    expect(WORLD3_LEVEL2.name).toBe('Moving Day');
+    assertWorldLevelIntegrity(WORLD3_LEVEL2, 3);
+
+    // 3-1 showcases breakableBlocks + springs + crumbling platforms + timed switch
+    expect((WORLD3_LEVEL1.breakableBlocks ?? []).length).toBeGreaterThanOrEqual(4);
+    expect((WORLD3_LEVEL1.springPads ?? []).length).toBeGreaterThanOrEqual(2);
+    expect((WORLD3_LEVEL1.crumblingPlatforms ?? []).length).toBeGreaterThanOrEqual(2);
+    expect((WORLD3_LEVEL1.timedSwitches ?? []).length).toBeGreaterThanOrEqual(1);
+
+    // 3-2 showcases P-Switches + all 3 key ? block power-ups (shield, camera_flash, star_sprint)
+    expect((WORLD3_LEVEL2.timedSwitches ?? []).length).toBeGreaterThanOrEqual(2);
+    const l32Rewards = new Set((WORLD3_LEVEL2.interactiveBlocks ?? []).map((b) => b.reward));
+    expect(l32Rewards.has('shield')).toBe(true);
+    expect(l32Rewards.has('camera_flash')).toBe(true);
+    expect(l32Rewards.has('star_sprint')).toBe(true);
+
+    // Breakable blocks & enemy patrol bounds alignment
+    for (const lvl of [WORLD3_LEVEL1, WORLD3_LEVEL2]) {
+      for (const b of lvl.breakableBlocks ?? []) {
+        expect(b.x % TILE_SIZE).toBe(0);
+        expect(b.y % TILE_SIZE).toBe(0);
+        expect(b.width % TILE_SIZE).toBe(0);
+        expect(b.height % TILE_SIZE).toBe(0);
+      }
+      for (const e of lvl.enemies) {
+        expect(e.patrolMinX).toBeLessThanOrEqual(e.patrolMaxX);
+        expect(e.x).toBeGreaterThanOrEqual(e.patrolMinX);
+        expect(e.x).toBeLessThanOrEqual(e.patrolMaxX);
+      }
+    }
+
+    // SaveSystem progression: 2-3 unlocks World 3 (3-1 + new abilities) -> 3-1 unlocks 3-2 -> 3-2 keeps World 4 locked until 3-3
+    const sys = new SaveSystem(new MemoryStorage());
+    sys.saveLevelCompletion({
+      levelId: 'world2_level3',
+      worldId: 2,
+      coins: 24,
+      souvenirs: ['souvenir_tuscan_farewell'],
+      timeSeconds: 185,
+    });
+    expect(sys.loadSave().unlockedWorldIds).toContain(3);
+    expect(sys.hasAbility('breaker_smash')).toBe(true);
+    expect(sys.hasAbility('blueprint_block')).toBe(true);
+    expect(sys.isLevelUnlocked('world3_level1')).toBe(true);
+    expect(sys.isLevelUnlocked('world3_level2')).toBe(false);
+
+    sys.saveLevelCompletion({
+      levelId: 'world3_level1',
+      worldId: 3,
+      coins: 22,
+      souvenirs: ['souvenir_house_keys', 'souvenir_first_blueprint', 'souvenir_paint_samples'],
+      timeSeconds: 162,
+    });
+    expect(sys.isLevelUnlocked('world3_level2')).toBe(true);
+    expect(sys.getFurthestUnlockedLevelId(3)).toBe('world3_level2');
+    expect(sys.getGlobalFurthestUnlockedLevelId()).toBe('world3_level2');
+    expect(sys.loadSave().unlockedWorldIds).not.toContain(4);
+
+    sys.saveLevelCompletion({
+      levelId: 'world3_level2',
+      worldId: 3,
+      coins: 25,
+      souvenirs: ['souvenir_moving_boxes', 'souvenir_first_dinner_floor', 'souvenir_new_home_view'],
+      timeSeconds: 174,
+    });
+    expect(sys.loadSave().unlockedWorldIds).not.toContain(4);
+
+    // Souvenir catalog automatically includes all 24 unique souvenirs (6 from World 3)
+    expect(SOUVENIR_CATALOG).toHaveLength(24);
+    expect(getSouvenirsForWorld(3)).toHaveLength(6);
+    const album = buildAlbumProgress(sys.loadSave());
+    expect(album.totalSouvenirs).toBe(24);
+    expect(album.worlds[2].unlockedSouvenirsCount).toBe(6);
+    expect(album.worlds[2].totalSouvenirsCount).toBe(6);
   });
 });

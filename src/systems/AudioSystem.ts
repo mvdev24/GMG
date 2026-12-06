@@ -2,7 +2,7 @@ import { EventBus } from '@/core/EventBus';
 
 type OscType = OscillatorType;
 
-export type MusicTrackId = 'world1' | 'world2' | 'boss' | 'star_sprint';
+export type MusicTrackId = 'world1' | 'world2' | 'world3' | 'boss' | 'star_sprint';
 
 export interface MusicTrackDefinition {
   id: MusicTrackId;
@@ -57,6 +57,28 @@ export const MUSIC_TRACKS: Record<MusicTrackId, MusicTrackDefinition> = {
       146.83, null, 196.0, null, 220.0, null, 164.81, null,
     ],
   },
+  world3: {
+    id: 'world3',
+    label: 'World 3 · Building Our World',
+    stepMs: 185,
+    melodyWave: 'square',
+    bassWave: 'triangle',
+    melodyGain: 0.022,
+    bassGain: 0.026,
+    // Ritmo allegro e operoso in Sol maggiore (cantiere & casa nuova)
+    melody: [
+      392.0, 493.88, 587.33, null, 659.25, 587.33, 493.88, 587.33,
+      783.99, null, 659.25, 587.33, 493.88, 440.0, 392.0, null,
+      523.25, 587.33, 659.25, 783.99, 659.25, null, 587.33, 493.88,
+      440.0, 493.88, 587.33, 659.25, 587.33, null, 392.0, null,
+    ],
+    bass: [
+      196.0, null, 293.66, 196.0, 130.81, null, 196.0, 130.81,
+      146.83, null, 220.0, 146.83, 196.0, null, 146.83, null,
+      130.81, null, 196.0, 130.81, 164.81, null, 246.94, 164.81,
+      146.83, null, 220.0, 146.83, 196.0, 146.83, 196.0, null,
+    ],
+  },
   boss: {
     id: 'boss',
     label: 'Boss · High Adrenaline',
@@ -100,7 +122,9 @@ export const MUSIC_TRACKS: Record<MusicTrackId, MusicTrackDefinition> = {
 };
 
 export function resolveWorldMusicTrack(worldId: number): MusicTrackId {
-  return worldId === 2 ? 'world2' : 'world1';
+  if (worldId === 3) return 'world3';
+  if (worldId === 2) return 'world2';
+  return 'world1';
 }
 
 const COMBO_SCALE_HZ = [
@@ -283,6 +307,20 @@ export class RetroAudioSystem {
   playAbility(): void {
     this.playTone(392, 784, 0.16, 'sine', 0.09, 0);
     this.playTone(587.33, 1174.66, 0.18, 'triangle', 0.07, 0.05);
+  }
+
+  /** Martello da Cantiere (`breaker_smash`): colpo deciso + frantumazione mattoni. */
+  playBreakerSmash(): void {
+    this.playTone(210, 68, 0.14, 'sawtooth', 0.11, 0);
+    this.playTone(340, 120, 0.1, 'square', 0.085, 0.03);
+    this.playTone(140, 52, 0.14, 'triangle', 0.1, 0.07);
+  }
+
+  /** Blocco Progetto (`blueprint_block`): snap architettonico + arpeggio cristallino. */
+  playBlueprintBlock(): void {
+    this.playTone(440, 659.25, 0.08, 'triangle', 0.085, 0);
+    this.playTone(659.25, 987.77, 0.11, 'sine', 0.08, 0.05);
+    this.playTone(987.77, 1318.51, 0.14, 'triangle', 0.075, 0.1);
   }
 
   playHurt(): void {

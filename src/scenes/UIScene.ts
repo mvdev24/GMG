@@ -156,7 +156,7 @@ export class UIScene extends Phaser.Scene {
 
     // Character badge
     this.charBadgeBg = this.add
-      .rectangle(122, 26, 228, 40, 0x1a2c38)
+      .rectangle(126, 26, 236, 40, 0x1a2c38)
       .setStrokeStyle(1.5, 0x48a89f)
       .setDepth(11)
       .setInteractive({ useHandCursor: true });
@@ -188,7 +188,7 @@ export class UIScene extends Phaser.Scene {
         28,
         '[E] Esplora',
         uiTextStyle({
-          fontSize: '11px',
+          fontSize: '10.5px',
           color: '#8debe2',
         }),
       )
@@ -197,21 +197,21 @@ export class UIScene extends Phaser.Scene {
     // Hearts (dinamici: 3 HP standard, 5 HP in Modalità Relax) + Shield badge
     for (let i = 0; i < RELAX_MAX_HP; i++) {
       const heart = this.add
-        .image(254 + i * 22, 26, 'collectibles', 5)
+        .image(258 + i * 22, 26, 'collectibles', 5)
         .setScale(0.38)
         .setDepth(12)
         .setVisible(i < 3);
       this.hearts.push(heart);
     }
     this.shieldIcon = this.add
-      .image(254 + 3 * 22 + 8, 26, 'interactive_blocks', 2)
+      .image(258 + 3 * 22 + 8, 26, 'interactive_blocks', 2)
       .setScale(0.4)
       .setDepth(12)
       .setVisible(false);
 
     this.relaxHudBadge = this.add
       .text(
-        254,
+        258,
         43,
         'RELAX',
         uiTextStyle({
@@ -349,9 +349,9 @@ export class UIScene extends Phaser.Scene {
       h.setVisible(idx < visibleMaxHp);
       h.setAlpha(idx < payload.hp ? 1 : 0.22);
     });
-    this.shieldIcon?.setX(254 + visibleMaxHp * 22 + 8).setVisible(Boolean(payload.hasShield));
+    this.shieldIcon?.setX(258 + visibleMaxHp * 22 + 8).setVisible(Boolean(payload.hasShield));
     this.relaxHudBadge
-      ?.setX(254 + ((visibleMaxHp - 1) * 22) / 2)
+      ?.setX(258 + ((visibleMaxHp - 1) * 22) / 2)
       .setVisible(Boolean(payload.relaxMode));
 
     this.levelTitleText.setText(payload.levelTitle);

@@ -11,7 +11,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import sharp from 'sharp';
-import { ENEMY_SHEET_GENERATORS, generateWorld2Enemies } from './generate-enemy-assets.mjs';
+import {
+  ENEMY_SHEET_GENERATORS,
+  generateWorld2Enemies,
+  generateWorld3Enemies,
+} from './generate-enemy-assets.mjs';
 
 const ROOT = process.cwd();
 const OUT = (rel) => path.join(ROOT, 'public/assets', rel);
@@ -1474,12 +1478,486 @@ export async function generateEnvironmentalMechanics() {
   console.log(`Generated ${path.relative(ROOT, outFile)} (${width}x${s}, ${frames} frames HD 64x64)`);
 }
 
+/**
+ * Mondo 3: "Building Our World" (Acquisto e Ristrutturazione di Casa — mattoni rossi/caldi,
+ * pavimento legno/cemento, finestre luminose di casa nuova, impalcature metalliche/assi di legno,
+ * scatoloni del trasloco, muro di mattoni fragili per `breaker_smash`, ponte blueprint azzurro,
+ * chiodi da cantiere, quadri elettrici Off/On, faretti/lampade da cantiere).
+ *
+ * 24 tile 64x64 (1536x64), identico contratto di indici dei Mondi 1–2:
+ *  0: pavimento legno/cemento su mattoni caldi
+ *  1: muro di mattoni rossi/caldi in ristrutturazione
+ *  2: finestra luminosa di casa nuova (luce calda + cornice chiara)
+ *  3: impalcatura metallica con asse di legno (standalone)
+ *  4: scatoloni del trasloco (standalone)
+ *  5: trave in acciaio / legno lamellare da cantiere
+ *  6: muro di mattoni fragili (crepe arancio/oro per Martello `breaker_smash` & segreti)
+ *  7: ponte blueprint azzurro (cianografia tecnica per Gloria)
+ *  8: chiodi & pericoli da cantiere (hazard)
+ *  9/10: quadro elettrico da cantiere Off / On
+ *  11: faretto / gru-lampada da cantiere (rooftop decor)
+ *  12: parapetto di sicurezza da cantiere (giallo-nero / metallo)
+ *  13: finestra con vetri nuovi & nastro carta
+ *  14: cartello da cantiere narrativo
+ *  15: lampada calda da cantiere Checkpoint
+ *  16–17: angoli sx/dx pavimento legno/cemento
+ *  18–20: impalcatura metallica/assi di legno 3-slice (sx, centro, dx)
+ *  21–23: scatoloni del trasloco & asse 3-slice (sx, centro, dx)
+ */
+export async function generateWorld3Tiles() {
+  const s = TILE;
+  const cols = 24;
+  const width = s * cols;
+  const tile = (idx, content) => `<g transform="translate(${idx * s},0)">${content}</g>`;
+
+  const warmBrickWall = (seedOffset = 0) =>
+    buildBrickPattern({
+      y: 0,
+      rows: 5,
+      rowH: 12.8,
+      palette: ['#B34B30', '#C45839', '#9E3E26', '#CF6644'],
+      highlight: '#EDA17A',
+      shadow: '#6E2616',
+      mortar: '#D9C8B2',
+      seedOffset,
+    });
+
+  const floorTopBricks = (seedOffset = 0) =>
+    buildBrickPattern({
+      y: 18,
+      rows: 4,
+      rowH: 11.5,
+      palette: ['#BA5034', '#C95E3E', '#A64228', '#D16A47'],
+      highlight: '#F0A882',
+      shadow: '#6E2616',
+      mortar: '#D4C3AE',
+      seedOffset,
+    });
+
+  const woodConcreteFloor = `
+    <!-- Cast shadow onto bricks below -->
+    <rect x="0" y="16" width="64" height="5" fill="#2E130B" opacity="0.45" />
+    <!-- Concrete slab base -->
+    <rect x="0" y="10" width="64" height="7" fill="#8C99A8" />
+    <rect x="0" y="15.2" width="64" height="1.8" fill="#465261" />
+    <!-- Warm oak parquet/plank top -->
+    <rect x="0" y="0" width="64" height="11" fill="url(#w3Parquet)" />
+    <rect x="0" y="0" width="64" height="2.4" fill="#FFE6B8" opacity="0.88" />
+    <line x1="21" y1="0.5" x2="21" y2="11" stroke="#7A4924" stroke-width="1.6" />
+    <line x1="43" y1="0.5" x2="43" y2="11" stroke="#7A4924" stroke-width="1.6" />
+    <circle cx="10" cy="5.5" r="1.2" fill="#5E3519" opacity="0.7" />
+    <circle cx="54" cy="5.5" r="1.2" fill="#5E3519" opacity="0.7" />
+  `;
+
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${s}" viewBox="0 0 ${width} ${s}">
+    <defs>
+      <linearGradient id="w3Parquet" x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stop-color="#EBB778" />
+        <stop offset="50%" stop-color="#CC8B49" />
+        <stop offset="100%" stop-color="#965D28" />
+      </linearGradient>
+      <linearGradient id="w3NewWin" x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stop-color="#FFFBE0" />
+        <stop offset="48%" stop-color="#FFE18A" />
+        <stop offset="100%" stop-color="#F5A84C" />
+      </linearGradient>
+      <linearGradient id="w3GlassCool" x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stop-color="#BCEBFF" />
+        <stop offset="55%" stop-color="#6CB9E6" />
+        <stop offset="100%" stop-color="#3C78A8" />
+      </linearGradient>
+      <linearGradient id="w3ScaffWood" x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stop-color="#F2C98A" />
+        <stop offset="52%" stop-color="#C98D49" />
+        <stop offset="100%" stop-color="#8A5624" />
+      </linearGradient>
+      <linearGradient id="w3ScaffMetal" x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stop-color="#C4D4E6" />
+        <stop offset="50%" stop-color="#768BA3" />
+        <stop offset="100%" stop-color="#3C4B5E" />
+      </linearGradient>
+      <linearGradient id="w3Box" x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stop-color="#E8BA84" />
+        <stop offset="52%" stop-color="#C98E51" />
+        <stop offset="100%" stop-color="#8F5C2B" />
+      </linearGradient>
+      <linearGradient id="w3Beam" x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stop-color="#FFBB55" />
+        <stop offset="45%" stop-color="#E67E22" />
+        <stop offset="100%" stop-color="#8C3F0E" />
+      </linearGradient>
+      <linearGradient id="w3Blueprint" x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stop-color="#8AF0FF" />
+        <stop offset="30%" stop-color="#2894E6" />
+        <stop offset="100%" stop-color="#144F8C" />
+      </linearGradient>
+      <linearGradient id="w3NailSteel" x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stop-color="#FFFFFF" />
+        <stop offset="35%" stop-color="#B8C9DC" />
+        <stop offset="85%" stop-color="#5E7087" />
+        <stop offset="100%" stop-color="#2E3A4A" />
+      </linearGradient>
+      <radialGradient id="w3LampGlow" cx="50%" cy="50%" r="50%">
+        <stop offset="0%" stop-color="#FFFBE0" stop-opacity="0.92" />
+        <stop offset="50%" stop-color="#FFCA57" stop-opacity="0.45" />
+        <stop offset="100%" stop-color="#FF9926" stop-opacity="0" />
+      </radialGradient>
+    </defs>
+
+    <!-- 0: Warm oak/concrete floor over red renovation bricks -->
+    ${tile(0, `${floorTopBricks(1)}${woodConcreteFloor}`)}
+
+    <!-- 1: Warm red renovation brick wall -->
+    ${tile(1, warmBrickWall(2))}
+
+    <!-- 2: Bright new-home window with warm glowing interior -->
+    ${tile(
+      2,
+      `
+      ${warmBrickWall(3)}
+      <rect x="8" y="5" width="48" height="52" rx="4" fill="#3B2318" />
+      <!-- Crisp white new-home window frame -->
+      <rect x="10" y="7" width="44" height="48" rx="3" fill="#FAF6EE" stroke="#3B2318" stroke-width="2" />
+      <rect x="14" y="11" width="36" height="40" rx="1.5" fill="url(#w3NewWin)" />
+      <!-- Diagonal warm sunlight sheen -->
+      <polygon points="15,12 31,12 19,32 15,32" fill="#FFFFFF" opacity="0.52" />
+      <!-- Clean white mullions -->
+      <rect x="30.5" y="11" width="3" height="40" fill="#FAF6EE" />
+      <rect x="14" y="29" width="36" height="3" fill="#FAF6EE" />
+      <!-- Stone windowsill -->
+      <rect x="6" y="52" width="52" height="7" rx="2" fill="#E6DED0" stroke="#3B2318" stroke-width="1.8" />
+      <rect x="8" y="53" width="48" height="2" fill="#FFFFFF" opacity="0.7" />
+      `,
+    )}
+
+    <!-- 3: Standalone metal scaffolding & wooden plank -->
+    ${tile(
+      3,
+      `
+      <!-- Steel pipe support legs & diagonal brace -->
+      <rect x="6" y="18" width="5" height="40" fill="url(#w3ScaffMetal)" stroke="#1B2430" stroke-width="1.8" />
+      <rect x="53" y="18" width="5" height="40" fill="url(#w3ScaffMetal)" stroke="#1B2430" stroke-width="1.8" />
+      <line x1="10" y1="54" x2="54" y2="20" stroke="#536880" stroke-width="4" />
+      <line x1="54" y1="54" x2="10" y2="20" stroke="#7E96B0" stroke-width="2.6" />
+      <!-- Heavy wooden plank deck -->
+      <rect x="2" y="6" width="60" height="15" rx="3" fill="url(#w3ScaffWood)" stroke="#38200D" stroke-width="2.4" />
+      <rect x="5" y="8.5" width="54" height="3" rx="1.5" fill="#FFE6B8" opacity="0.7" />
+      <circle cx="9" cy="13.5" r="1.8" fill="#4A2B12" />
+      <circle cx="55" cy="13.5" r="1.8" fill="#4A2B12" />
+      `,
+    )}
+
+    <!-- 4: Standalone Moving Box platform -->
+    ${tile(
+      4,
+      `
+      <rect x="3" y="6" width="58" height="48" rx="5" fill="url(#w3Box)" stroke="#38200D" stroke-width="2.6" />
+      <!-- Packing tape strip -->
+      <rect x="26" y="6" width="12" height="48" fill="#F7E4BD" opacity="0.82" />
+      <rect x="5" y="9" width="54" height="4" rx="1.5" fill="#FFF0CF" opacity="0.5" />
+      <!-- Fragile sticker -->
+      <rect x="8" y="34" width="16" height="12" rx="2" fill="#FFF8E8" stroke="#C94126" stroke-width="1.6" />
+      <line x1="11" y1="39" x2="21" y2="39" stroke="#C94126" stroke-width="2" />
+      <line x1="11" y1="43" x2="18" y2="43" stroke="#C94126" stroke-width="1.6" />
+      <!-- Box flap shadow line -->
+      <line x1="4" y1="18" x2="60" y2="18" stroke="#6E411B" stroke-width="1.8" opacity="0.65" />
+      `,
+    )}
+
+    <!-- 5: Construction steel I-beam (orange safety girder) -->
+    ${tile(
+      5,
+      `
+      <rect x="0" y="6" width="64" height="44" fill="url(#w3Beam)" stroke="#331708" stroke-width="2.4" />
+      <rect x="0" y="6" width="64" height="8" fill="#FFCB70" />
+      <rect x="0" y="13" width="64" height="2" fill="#5E290A" />
+      <rect x="0" y="42" width="64" height="8" fill="#AD5216" />
+      <path d="M 4 42 L 22 15 L 42 42 L 60 15" fill="none" stroke="#451C07" stroke-width="6" stroke-linejoin="round" />
+      <path d="M 4 42 L 22 15 L 42 42 L 60 15" fill="none" stroke="#FFAE4A" stroke-width="2.6" stroke-linejoin="round" />
+      <circle cx="9" cy="10" r="2" fill="#FFF2CC" />
+      <circle cx="32" cy="10" r="2" fill="#FFF2CC" />
+      <circle cx="55" cy="10" r="2" fill="#FFF2CC" />
+      `,
+    )}
+
+    <!-- 6: Fragile cracked brick wall (Matteo breaker_smash & secrets!) -->
+    ${tile(
+      6,
+      `
+      ${buildBrickPattern({
+        y: 0,
+        rows: 5,
+        rowH: 12.8,
+        palette: ['#C75E38', '#D67045', '#A84828', '#DE7C4E'],
+        highlight: '#FFC28A',
+        shadow: '#692412',
+        mortar: '#4A2114',
+        seedOffset: 9,
+      })}
+      <!-- Warm amber hammer-target crack glow -->
+      <path d="M 16 2 L 29 19 L 19 35 L 39 48 L 30 62" fill="none" stroke="#FFAA33" stroke-width="10" stroke-linecap="round" opacity="0.28" />
+      <path d="M 16 2 L 29 19 L 19 35 L 39 48 L 30 62 M 29 19 L 51 25 M 19 35 L 6 43 M 39 48 L 56 44"
+        fill="none" stroke="#240C05" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round" />
+      <path d="M 16 2 L 29 19 L 19 35 L 39 48 L 30 62 M 29 19 L 51 25 M 19 35 L 6 43 M 39 48 L 56 44"
+        fill="none" stroke="#FFD15C" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" />
+      <path d="M 16 2 L 29 19 L 19 35 L 39 48 L 30 62"
+        fill="none" stroke="#FFF8D6" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" />
+      `,
+    )}
+
+    <!-- 7: Architectural Blueprint Bridge / Block (Gloria [E]) -->
+    ${tile(
+      7,
+      `
+      <rect x="0" y="8" width="64" height="44" rx="5" fill="#48C6FF" opacity="0.24" />
+      <rect x="1" y="11" width="62" height="38" rx="4" fill="url(#w3Blueprint)" stroke="#D9F8FF" stroke-width="2.4" />
+      <!-- Blueprint architectural grid lines -->
+      <line x1="1" y1="22" x2="63" y2="22" stroke="#B8F3FF" stroke-width="1.2" opacity="0.6" />
+      <line x1="1" y1="34" x2="63" y2="34" stroke="#B8F3FF" stroke-width="1.2" opacity="0.6" />
+      <line x1="16" y1="11" x2="16" y2="49" stroke="#B8F3FF" stroke-width="1.2" opacity="0.55" />
+      <line x1="32" y1="11" x2="32" y2="49" stroke="#B8F3FF" stroke-width="1.2" opacity="0.55" />
+      <line x1="48" y1="11" x2="48" y2="49" stroke="#B8F3FF" stroke-width="1.2" opacity="0.55" />
+      <!-- Crisp top drafting edge + measurement ticks -->
+      <rect x="1" y="11" width="62" height="4" fill="#E0FBFF" opacity="0.95" />
+      <rect x="5" y="15" width="54" height="30" rx="2" fill="none" stroke="#FFFFFF" stroke-width="1.6" stroke-dasharray="6 4" opacity="0.85" />
+      `,
+    )}
+
+    <!-- 8: Construction Nails & Hazard Strip -->
+    ${tile(
+      8,
+      `
+      <!-- Yellow/black warning base plank -->
+      <rect x="1" y="51" width="62" height="12" rx="2" fill="#F7B731" stroke="#1E130C" stroke-width="2.2" />
+      <polygon points="8,51 18,51 12,63 2,63" fill="#1E130C" />
+      <polygon points="28,51 38,51 32,63 22,63" fill="#1E130C" />
+      <polygon points="48,51 58,51 52,63 42,63" fill="#1E130C" />
+      <!-- Gleaming sharp steel nails pointing up -->
+      <polygon points="6,51 14,12 22,51" fill="url(#w3NailSteel)" stroke="#18212E" stroke-width="2.6" stroke-linejoin="round" />
+      <polygon points="22,51 32,6 42,51" fill="url(#w3NailSteel)" stroke="#18212E" stroke-width="2.8" stroke-linejoin="round" />
+      <polygon points="42,51 50,12 58,51" fill="url(#w3NailSteel)" stroke="#18212E" stroke-width="2.6" stroke-linejoin="round" />
+      <polygon points="12,49 14,18 16,49" fill="#FFFFFF" opacity="0.7" />
+      <polygon points="30,49 32,12 34,49" fill="#FFFFFF" opacity="0.75" />
+      <polygon points="48,49 50,18 52,49" fill="#FFFFFF" opacity="0.7" />
+      `,
+    )}
+
+    <!-- 9: Electrical Breaker Panel Off -->
+    ${tile(
+      9,
+      `
+      <rect x="12" y="8" width="40" height="54" rx="5" fill="#6F8096" stroke="#1A222E" stroke-width="2.8" />
+      <rect x="15" y="11" width="34" height="4" rx="2" fill="#B5C7DB" opacity="0.7" />
+      <rect x="18" y="18" width="28" height="22" rx="3" fill="#232B38" stroke="#3F4D61" stroke-width="2" />
+      <polygon points="34,21 26,31 32,31 29,38 38,28 32,28" fill="#F7B731" opacity="0.55" />
+      <circle cx="32" cy="48" r="4.5" fill="#E84142" stroke="#1A222E" stroke-width="1.6" />
+      `,
+    )}
+
+    <!-- 10: Electrical Breaker Panel On -->
+    ${tile(
+      10,
+      `
+      <circle cx="32" cy="28" r="28" fill="url(#w3LampGlow)" opacity="0.55" />
+      <rect x="12" y="8" width="40" height="54" rx="5" fill="#7C91AB" stroke="#1A222E" stroke-width="2.8" />
+      <rect x="15" y="11" width="34" height="4" rx="2" fill="#D4E6FA" opacity="0.8" />
+      <rect x="18" y="18" width="28" height="22" rx="3" fill="#48D4FF" stroke="#E0FBFF" stroke-width="2" />
+      <polygon points="34,20 25,31 32,31 29,39 39,28 32,28" fill="#FFF8B8" />
+      <circle cx="32" cy="48" r="4.5" fill="#5CF29B" stroke="#143322" stroke-width="1.6" />
+      `,
+    )}
+
+    <!-- 11: Construction Work Floodlight / Crane Lamp (rooftop decor) -->
+    ${tile(
+      11,
+      `
+      <circle cx="32" cy="18" r="20" fill="url(#w3LampGlow)" opacity="0.65" />
+      <!-- Yellow steel tripod -->
+      <line x1="16" y1="62" x2="32" y2="34" stroke="#24190E" stroke-width="6" stroke-linecap="round" />
+      <line x1="48" y1="62" x2="32" y2="34" stroke="#24190E" stroke-width="6" stroke-linecap="round" />
+      <line x1="16" y1="62" x2="32" y2="34" stroke="#F7B731" stroke-width="3" stroke-linecap="round" />
+      <line x1="48" y1="62" x2="32" y2="34" stroke="#F7B731" stroke-width="3" stroke-linecap="round" />
+      <line x1="32" y1="54" x2="32" y2="24" stroke="#536880" stroke-width="4" />
+      <!-- Floodlight housing -->
+      <rect x="18" y="9" width="28" height="18" rx="4" fill="#F7B731" stroke="#24190E" stroke-width="2.6" />
+      <rect x="22" y="12" width="20" height="12" rx="2" fill="#FFFBE0" />
+      `,
+    )}
+
+    <!-- 12: Safety Barrier Railing (caution yellow-black) -->
+    ${tile(
+      12,
+      `
+      <rect x="6" y="28" width="5" height="34" fill="#5D7087" stroke="#18212E" stroke-width="1.6" />
+      <rect x="53" y="28" width="5" height="34" fill="#5D7087" stroke="#18212E" stroke-width="1.6" />
+      <rect x="0" y="30" width="64" height="10" fill="#F7B731" stroke="#1E130C" stroke-width="2" />
+      <polygon points="8,30 18,30 12,40 2,40" fill="#1E130C" />
+      <polygon points="28,30 38,30 32,40 22,40" fill="#1E130C" />
+      <polygon points="48,30 58,30 52,40 42,40" fill="#1E130C" />
+      <rect x="0" y="48" width="64" height="5" fill="#7D91A8" stroke="#18212E" stroke-width="1.5" />
+      `,
+    )}
+
+    <!-- 13: New Glass Window with painter's tape X (in renovation) -->
+    ${tile(
+      13,
+      `
+      ${warmBrickWall(13)}
+      <rect x="8" y="5" width="48" height="52" rx="4" fill="#3B2318" />
+      <rect x="10" y="7" width="44" height="48" rx="3" fill="#EAE4D8" stroke="#3B2318" stroke-width="2" />
+      <rect x="14" y="11" width="36" height="40" rx="1.5" fill="url(#w3GlassCool)" />
+      <!-- Blue painter's masking tape X on fresh glass -->
+      <line x1="20" y1="18" x2="44" y2="42" stroke="#F7E8B5" stroke-width="3.2" opacity="0.82" />
+      <line x1="44" y1="18" x2="20" y2="42" stroke="#F7E8B5" stroke-width="3.2" opacity="0.82" />
+      <rect x="6" y="52" width="52" height="7" rx="2" fill="#D4CCC0" stroke="#3B2318" stroke-width="1.8" />
+      `,
+    )}
+
+    <!-- 14: Construction Narrative Signpost -->
+    ${tile(
+      14,
+      `
+      <rect x="29" y="34" width="6" height="28" fill="#8C5A2B" stroke="#2E170A" stroke-width="2" />
+      <rect x="20" y="58" width="24" height="4.5" rx="2" fill="#5D7087" stroke="#1A222E" stroke-width="1.8" />
+      <rect x="6" y="10" width="52" height="28" rx="5" fill="#FFE066" stroke="#24150A" stroke-width="2.8" />
+      <rect x="10" y="14" width="44" height="20" rx="3" fill="#FFF9E0" />
+      <rect x="14" y="18" width="36" height="3.8" rx="1.8" fill="#E66B22" />
+      <rect x="14" y="25" width="26" height="3.8" rx="1.8" fill="#3D5670" />
+      `,
+    )}
+
+    <!-- 15: Warm Construction Site Checkpoint Lamp -->
+    ${tile(
+      15,
+      `
+      <circle cx="32" cy="21" r="24" fill="url(#w3LampGlow)" />
+      <rect x="29" y="30" width="6" height="32" fill="#F7B731" stroke="#24150A" stroke-width="2" />
+      <rect x="18" y="56" width="28" height="6" rx="2.5" fill="#4E5D75" stroke="#18212E" stroke-width="2" />
+      <!-- Caged work bulb -->
+      <rect x="20" y="10" width="24" height="22" rx="6" fill="#FFF6B8" stroke="#24150A" stroke-width="2.8" />
+      <ellipse cx="32" cy="21" rx="7" ry="8" fill="#FFFFFF" opacity="0.8" />
+      <line x1="25" y1="10" x2="25" y2="32" stroke="#E66B22" stroke-width="2" />
+      <line x1="39" y1="10" x2="39" y2="32" stroke="#E66B22" stroke-width="2" />
+      <rect x="17" y="7" width="30" height="5" rx="2.5" fill="#E66B22" stroke="#24150A" stroke-width="2" />
+      `,
+    )}
+
+    <!-- 16: Floor Left Corner -->
+    ${tile(
+      16,
+      `
+      ${floorTopBricks(16)}
+      ${woodConcreteFloor}
+      <rect x="0" y="0" width="5" height="64" fill="#3B1A0D" opacity="0.35" />
+      <rect x="3" y="16" width="6" height="48" rx="2" fill="#6F8096" stroke="#1A222E" stroke-width="1.8" />
+      <rect x="4.5" y="18" width="2" height="44" fill="#BDD0E6" opacity="0.7" />
+      `,
+    )}
+
+    <!-- 17: Floor Right Corner -->
+    ${tile(
+      17,
+      `
+      ${floorTopBricks(17)}
+      ${woodConcreteFloor}
+      <rect x="59" y="0" width="5" height="64" fill="#3B1A0D" opacity="0.35" />
+      <rect x="55" y="16" width="6" height="48" rx="2" fill="#6F8096" stroke="#1A222E" stroke-width="1.8" />
+      <rect x="56.5" y="18" width="2" height="44" fill="#BDD0E6" opacity="0.7" />
+      `,
+    )}
+
+    <!-- 18: Scaffolding & Plank 3-slice LEFT -->
+    ${tile(
+      18,
+      `
+      <rect x="8" y="18" width="6" height="44" fill="url(#w3ScaffMetal)" stroke="#1B2430" stroke-width="1.8" />
+      <line x1="12" y1="54" x2="64" y2="20" stroke="#536880" stroke-width="4" />
+      <line x1="12" y1="22" x2="64" y2="54" stroke="#7E96B0" stroke-width="2.4" />
+      <path d="M 64 6 L 6 6 Q 2 6 2 10 L 2 17 Q 2 21 6 21 L 64 21 Z" fill="url(#w3ScaffWood)" stroke="#38200D" stroke-width="2.4" />
+      <rect x="6" y="8.5" width="58" height="3" fill="#FFE6B8" opacity="0.72" />
+      <circle cx="11" cy="13.5" r="2" fill="#4A2B12" />
+      `,
+    )}
+
+    <!-- 19: Scaffolding & Plank 3-slice MIDDLE -->
+    ${tile(
+      19,
+      `
+      <line x1="0" y1="54" x2="64" y2="20" stroke="#536880" stroke-width="4" />
+      <line x1="0" y1="20" x2="64" y2="54" stroke="#7E96B0" stroke-width="2.4" />
+      <rect x="0" y="6" width="64" height="15" fill="url(#w3ScaffWood)" />
+      <line x1="0" y1="6" x2="64" y2="6" stroke="#38200D" stroke-width="2.4" />
+      <line x1="0" y1="21" x2="64" y2="21" stroke="#38200D" stroke-width="2.4" />
+      <rect x="0" y="8.5" width="64" height="3" fill="#FFE6B8" opacity="0.72" />
+      <line x1="32" y1="7" x2="32" y2="20" stroke="#7A4924" stroke-width="1.8" />
+      `,
+    )}
+
+    <!-- 20: Scaffolding & Plank 3-slice RIGHT -->
+    ${tile(
+      20,
+      `
+      <rect x="50" y="18" width="6" height="44" fill="url(#w3ScaffMetal)" stroke="#1B2430" stroke-width="1.8" />
+      <line x1="0" y1="54" x2="52" y2="20" stroke="#536880" stroke-width="4" />
+      <line x1="0" y1="22" x2="52" y2="54" stroke="#7E96B0" stroke-width="2.4" />
+      <path d="M 0 6 L 58 6 Q 62 6 62 10 L 62 17 Q 62 21 58 21 L 0 21 Z" fill="url(#w3ScaffWood)" stroke="#38200D" stroke-width="2.4" />
+      <rect x="0" y="8.5" width="58" height="3" fill="#FFE6B8" opacity="0.72" />
+      <circle cx="53" cy="13.5" r="2" fill="#4A2B12" />
+      `,
+    )}
+
+    <!-- 21: Moving Boxes 3-slice LEFT -->
+    ${tile(
+      21,
+      `
+      <path d="M 64 7 L 8 7 Q 3 7 3 12 L 3 48 Q 3 53 8 53 L 64 53 Z" fill="url(#w3Box)" stroke="#38200D" stroke-width="2.6" />
+      <rect x="26" y="7" width="12" height="46" fill="#F7E4BD" opacity="0.8" />
+      <rect x="6" y="10" width="58" height="4" fill="#FFF0CF" opacity="0.52" />
+      <line x1="4" y1="19" x2="64" y2="19" stroke="#6E411B" stroke-width="1.8" opacity="0.6" />
+      <rect x="9" y="33" width="14" height="12" rx="2" fill="#FFF8E8" stroke="#C94126" stroke-width="1.6" />
+      `,
+    )}
+
+    <!-- 22: Moving Boxes 3-slice MIDDLE -->
+    ${tile(
+      22,
+      `
+      <rect x="0" y="7" width="64" height="46" fill="url(#w3Box)" />
+      <line x1="0" y1="7" x2="64" y2="7" stroke="#38200D" stroke-width="2.6" />
+      <line x1="0" y1="53" x2="64" y2="53" stroke="#38200D" stroke-width="2.6" />
+      <rect x="26" y="7" width="12" height="46" fill="#F7E4BD" opacity="0.8" />
+      <rect x="0" y="10" width="64" height="4" fill="#FFF0CF" opacity="0.52" />
+      <line x1="0" y1="19" x2="64" y2="19" stroke="#6E411B" stroke-width="1.8" opacity="0.6" />
+      <line x1="2" y1="8" x2="2" y2="52" stroke="#6E411B" stroke-width="1.8" opacity="0.55" />
+      `,
+    )}
+
+    <!-- 23: Moving Boxes 3-slice RIGHT -->
+    ${tile(
+      23,
+      `
+      <path d="M 0 7 L 56 7 Q 61 7 61 12 L 61 48 Q 61 53 56 53 L 0 53 Z" fill="url(#w3Box)" stroke="#38200D" stroke-width="2.6" />
+      <rect x="26" y="7" width="12" height="46" fill="#F7E4BD" opacity="0.8" />
+      <rect x="0" y="10" width="58" height="4" fill="#FFF0CF" opacity="0.52" />
+      <line x1="0" y1="19" x2="60" y2="19" stroke="#6E411B" stroke-width="1.8" opacity="0.6" />
+      <rect x="42" y="33" width="14" height="12" rx="2" fill="#48C6FF" stroke="#164A7A" stroke-width="1.6" />
+      `,
+    )}
+  </svg>`;
+
+  const outFile = OUT('worlds/world3_tiles.png');
+  const previewFile = PREVIEW('world3-tiles-preview.png');
+  await renderSvgToPng(svg, width, s, outFile, previewFile, '#28455c');
+  console.log(`Generated ${path.relative(ROOT, outFile)} (${width}x${s}, ${cols} tiles HD 64x64)`);
+}
+
 export const WORLD_GENERATORS = {
   world1: generateWorld1Tiles,
   world2: generateWorld2Tiles,
+  world3: generateWorld3Tiles,
 };
 
-export { generateWorld2Enemies };
+export { generateWorld2Enemies, generateWorld3Enemies };
 
 async function main() {
   const target = process.argv[2];

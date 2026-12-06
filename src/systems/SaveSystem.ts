@@ -107,10 +107,14 @@ export class SaveSystem {
         // v3: Modalità Relax opzionale (retrocompatibile: i salvataggi v1/v2 ripartono con `false`)
         relaxMode: parsed.relaxMode === true,
       };
-      // Persist silent migration from v1/v2 (or missing unlockedAbilityIds / relaxMode) once safely
+      const storedAbilityCount = Array.isArray(parsed.unlockedAbilityIds)
+        ? parsed.unlockedAbilityIds.length
+        : -1;
+      // Persist silent migration from v1/v2 (or newly added world abilities / relaxMode) once safely
       if (
         parsed.version !== CURRENT_SAVE_VERSION ||
         !Array.isArray(parsed.unlockedAbilityIds) ||
+        unlockedAbilityIds.length !== storedAbilityCount ||
         typeof parsed.relaxMode !== 'boolean'
       ) {
         this.persist(migrated);

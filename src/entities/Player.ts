@@ -46,8 +46,13 @@ export interface AbilityPulseEvent {
   characterId: CharacterId;
   x: number;
   y: number;
+  bottomY: number;
+  facing: 1 | -1;
+  isGrounded: boolean;
   radius: number;
   tacticalMapActivated: boolean;
+  breakerSmashActivated: boolean;
+  blueprintBlockUnlocked: boolean;
 }
 
 /** Lampo orizzontale del Flash Fotocamera (power-up attivo, `[E]` / `ABILITÀ`). */
@@ -560,16 +565,29 @@ export class Player {
 
   private triggerAbility(): AbilityPulseEvent {
     const stats = this.stats;
+    const isGrounded = this.body.blocked.down || this.body.touching.down;
     const tacticalMapActivated =
       this.characterId === 'gloria' && this.hasAbility('tactical_map');
+    const breakerSmashActivated =
+      this.characterId === 'matteo' && this.hasAbility('breaker_smash');
+    const blueprintBlockUnlocked =
+      this.characterId === 'gloria' && this.hasAbility('blueprint_block');
 
-    if (tacticalMapActivated) {
+    if (breakerSmashActivated) {
+      audioSystem.playBreakerSmash();
+    } else if (tacticalMapActivated) {
       audioSystem.playTacticalMap();
     } else {
       audioSystem.playAbility();
     }
 
-    const ringColor = tacticalMapActivated ? 0xffd166 : stats.accentHex;
+    const ringColor = breakerSmashActivated
+      ? 0xff9f43
+      : blueprintBlockUnlocked
+        ? 0x48c6ff
+        : tacticalMapActivated
+          ? 0xffd166
+          : stats.accentHex;
     const ring = this.scene.add.circle(
       this.sprite.x,
       this.sprite.y,
@@ -588,12 +606,43 @@ export class Player {
       onComplete: () => ring.destroy(),
     });
 
+    // Hammer shockwave arc in front of Matteo when Martello da Cantiere is active
+    if (breakerSmashActivated) {
+      const hammerX = this.sprite.x + this.facing * 42;
+      const hammerY = this.sprite.y + 4;
+      const arc = this.scene.add
+        .ellipse(hammerX, hammerY, 30, 56, 0xff9f43, 0.42)
+        .setStrokeStyle(3.5, 0xffe478, 0.95)
+        .setDepth(26);
+      this.scene.tweens.add({
+        targets: arc,
+        x: hammerX + this.facing * 36,
+        scaleX: 1.7,
+        scaleY: 1.35,
+        alpha: 0,
+        duration: 240,
+        ease: 'Quad.Out',
+        onComplete: () => arc.destroy(),
+      });
+    }
+
     const labelText =
       this.characterId === 'matteo'
-        ? 'ESPLORA!'
+        ? breakerSmashActivated
+          ? 'MARTELLO!'
+          : 'ESPLORA!'
+        : blueprintBlockUnlocked
+          ? 'PROGETTO!'
+          : tacticalMapActivated
+            ? 'MAPPA TATTICA!'
+            : 'STRATEGIA!';
+    const labelColor = breakerSmashActivated
+      ? '#ffd180'
+      : blueprintBlockUnlocked
+        ? '#9cf7ff'
         : tacticalMapActivated
-          ? 'MAPPA TATTICA!'
-          : 'STRATEGIA!';
+          ? '#ffe599'
+          : '#ffffff';
     const label = this.scene.add
       .text(
         this.sprite.x,
@@ -602,7 +651,7 @@ export class Player {
         uiTextStyle({
           fontSize: '14px',
           fontStyle: 'bold',
-          color: tacticalMapActivated ? '#ffe599' : '#ffffff',
+          color: labelColor,
           backgroundColor: '#181226',
           padding: { x: 6, y: 3 },
         }),
@@ -622,8 +671,13 @@ export class Player {
       characterId: this.characterId,
       x: this.sprite.x,
       y: this.sprite.y,
+      bottomY: this.body.bottom,
+      facing: this.facing,
+      isGrounded,
       radius: stats.abilityRadius,
       tacticalMapActivated,
+      breakerSmashActivated,
+      blueprintBlockUnlocked,
     };
   }
 

@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { GAME_HEIGHT, GAME_WIDTH, SCENES, setupHdCamera, uiTextStyle } from '@/core/Constants';
 import { EventBus } from '@/core/EventBus';
+import { SOUVENIR_CATALOG } from '@/data/souvenirs';
 import { WORLDS } from '@/data/worlds';
 import { audioSystem } from '@/systems/AudioSystem';
 import { saveSystem } from '@/systems/SaveSystem';
@@ -206,29 +207,55 @@ export class TitleScene extends Phaser.Scene {
         ? `INIZIA AVVENTURA (${code})`
         : `CONTINUA AVVENTURA (${code})`;
 
-    this.createButton(cx, 204, 390, 44, buttonText, 0x2c7d78, 0x48a89f, () => {
+    this.createButton(cx, 194, 420, 44, buttonText, 0x2c7d78, 0x48a89f, () => {
       this.startFirstLevel();
     });
 
     this.createButton(
-      cx,
-      260,
-      390,
-      40,
-      'MAPPA DEI MONDI (8 MONDI)',
+      cx - 108,
+      248,
+      204,
+      38,
+      'MAPPA DEI MONDI',
       0x3b3166,
       0x7664bd,
       () => {
         audioSystem.playSwap();
         this.scene.start(SCENES.WORLD_MAP);
       },
+      '14px',
     );
 
-    this.createButton(cx - 102, 312, 186, 36, 'COMANDI & AIUTO', 0x282145, 0x5c508a, () => {
-      this.controlsOverlay?.setVisible(!this.controlsOverlay.visible);
-    });
+    this.createButton(
+      cx + 108,
+      248,
+      204,
+      38,
+      '◈ ALBUM DEI RICORDI',
+      0x4d2a5c,
+      0xffd166,
+      () => {
+        audioSystem.playSwap();
+        this.scene.start(SCENES.MEMORY_ALBUM, { returnScene: SCENES.TITLE });
+      },
+      '13.5px',
+    );
 
-    this.drawRelaxToggleButton(cx + 98, 312, 194, 36);
+    this.createButton(
+      cx - 108,
+      296,
+      204,
+      36,
+      'COMANDI & AIUTO',
+      0x282145,
+      0x5c508a,
+      () => {
+        this.controlsOverlay?.setVisible(!this.controlsOverlay.visible);
+      },
+      '14px',
+    );
+
+    this.drawRelaxToggleButton(cx + 108, 296, 204, 36);
   }
 
   private drawRelaxToggleButton(x: number, y: number, width: number, height: number): void {
@@ -278,19 +305,15 @@ export class TitleScene extends Phaser.Scene {
     const coins = saveSystem.getTotalCoins();
     const souvenirs = saveSystem.getCollectedSouvenirs().length;
 
-    const pillBg = this.add.rectangle(GAME_WIDTH / 2, 356, 460, 30, 0x16122b, 0.9);
+    const pillBg = this.add.rectangle(GAME_WIDTH / 2, 344, 460, 30, 0x16122b, 0.9);
     pillBg.setStrokeStyle(1.5, 0x494075);
 
-    const totalSouvenirsAvailable =
-      WORLDS.reduce(
-        (acc, w) => acc + w.levels.filter((l) => l.implemented).length,
-        0,
-      ) * 3;
+    const totalSouvenirsAvailable = SOUVENIR_CATALOG.length;
 
     this.add
       .text(
         GAME_WIDTH / 2,
-        356,
+        344,
         `★ Journey Stars: ${stars}   ● Monete: ${coins}   ◈ Souvenir: ${souvenirs}/${totalSouvenirsAvailable}`,
         uiTextStyle({
           fontSize: '13px',
@@ -381,6 +404,7 @@ export class TitleScene extends Phaser.Scene {
     fillColor: number,
     borderColor: number,
     onClick: () => void,
+    fontSize = '16px',
   ): void {
     const rect = this.add
       .rectangle(x, y, width, height, fillColor)
@@ -393,7 +417,7 @@ export class TitleScene extends Phaser.Scene {
         y,
         label,
         uiTextStyle({
-          fontSize: '16px',
+          fontSize,
           color: '#ffffff',
           fontStyle: 'bold',
         }),

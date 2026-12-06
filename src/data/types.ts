@@ -4,7 +4,9 @@ export type AbilityId =
   | 'explorer_pulse'
   | 'strategic_connection'
   | 'double_jump'
-  | 'tactical_map';
+  | 'tactical_map'
+  | 'breaker_smash'
+  | 'blueprint_block';
 
 export interface AbilityDefinition {
   id: AbilityId;
@@ -42,7 +44,7 @@ export interface WorldLevelSummary {
   implemented: boolean;
 }
 
-export type EnemyThemeId = 'lockdown_tech' | 'tuscany_borgo';
+export type EnemyThemeId = 'lockdown_tech' | 'tuscany_borgo' | 'construction_site';
 
 export interface WorldDefinition {
   id: number;
@@ -180,6 +182,17 @@ export interface TimedSwitchData {
   coins?: TimedSwitchCoinTarget[];
 }
 
+export interface BreakableBlockData {
+  id: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  tileIndex?: number;
+  hintText?: string;
+  rewardCoins?: number;
+}
+
 export interface CollectibleData {
   id: string;
   kind: 'coin' | 'souvenir' | 'heart';
@@ -277,6 +290,7 @@ export interface LevelDefinition {
   hazards: HazardData[];
   enemies: EnemySpawnData[];
   interactiveBlocks?: InteractiveBlockData[];
+  breakableBlocks?: BreakableBlockData[];
   springPads?: SpringPadData[];
   crumblingPlatforms?: CrumblingPlatformData[];
   timedSwitches?: TimedSwitchData[];

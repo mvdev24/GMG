@@ -77,11 +77,19 @@ export class BootScene extends Phaser.Scene {
       frameWidth: 64,
       frameHeight: 64,
     });
+    this.load.spritesheet('world3_tiles', 'assets/worlds/world3_tiles.png', {
+      frameWidth: 64,
+      frameHeight: 64,
+    });
     this.load.spritesheet('enemies', 'assets/enemies/enemies.png', {
       frameWidth: 192,
       frameHeight: 192,
     });
     this.load.spritesheet('world2_enemies', 'assets/enemies/world2_enemies.png', {
+      frameWidth: 192,
+      frameHeight: 192,
+    });
+    this.load.spritesheet('world3_enemies', 'assets/enemies/world3_enemies.png', {
       frameWidth: 192,
       frameHeight: 192,
     });
