@@ -3,6 +3,7 @@ import indexHtmlSource from '../../index.html?raw';
 import manifestRaw from '../../public/manifest.webmanifest?raw';
 import {
   computeGravityMultiplier,
+  computeParallaxChunks,
   computeParallaxOffset,
   GAME_HEIGHT,
   GAME_WIDTH,
@@ -69,6 +70,8 @@ import uiSceneSource from '@/scenes/UIScene.ts?raw';
 import victorySceneSource from '@/scenes/VictoryCutsceneScene.ts?raw';
 import worldMapSceneSource from '@/scenes/WorldMapScene.ts?raw';
 import mainTsSource from '@/main.ts?raw';
+import mobileGamepadSource from '@/systems/MobileGamepad.ts?raw';
+import parallaxBackdropSource from '@/systems/ParallaxBackdrop.ts?raw';
 import {
   computeComboPitchHz,
   MUSIC_TRACKS,
@@ -1936,11 +1939,18 @@ describe('Mobile / iPhone Safari Fullscreen, Portrait/Landscape Layout & Touch G
     const cx = rect.left + rect.width / 2; // 90
     const cy = rect.top + rect.height / 2; // 370
 
-    // Center & inside deadzone -> neutral
+    // Center & inside tight deadzone (~11% radius = 7.7px on 140px pad) -> neutral
     const center = computeDpadDirection(cx, cy, rect, DEFAULT_DPAD_DEADZONE);
     expect(center).toMatchObject({ left: false, right: false, down: false, direction: 'none' });
-    const slightDrift = computeDpadDirection(cx + 8, cy + 5, rect, DEFAULT_DPAD_DEADZONE);
+    const slightDrift = computeDpadDirection(cx + 5, cy + 3, rect, DEFAULT_DPAD_DEADZONE);
     expect(slightDrift).toMatchObject({ left: false, right: false, down: false, direction: 'none' });
+    // Quick small thumb nudge outside tight deadzone -> immediate response
+    expect(computeDpadDirection(cx + 12, cy, rect, DEFAULT_DPAD_DEADZONE)).toMatchObject({
+      left: false,
+      right: true,
+      down: false,
+      direction: 'right',
+    });
 
     // Pure left & pure right
     expect(computeDpadDirection(cx - 50, cy, rect)).toMatchObject({
@@ -2256,5 +2266,38 @@ describe('Mobile / iPhone Safari Fullscreen, Portrait/Landscape Layout & Touch G
     expect(manifest.icons.some((i) => i.src === 'assets/ui/icon-512.png' && i.sizes === '512x512')).toBe(
       true,
     );
+  });
+
+  it('pre-bakes parallax layers into GPU-safe chunks and keeps mobile touch/HUD pipeline low-latency', () => {
+    // Parallax chunks stay <= 1024px wide (safe for iOS Safari WebGL) and cover full span contiguously
+    const chunks = computeParallaxChunks(-24, 3450, 1024);
+    expect(chunks.length).toBe(4);
+    expect(chunks[0].startX).toBe(-24);
+    let totalW = 0;
+    for (let i = 0; i < chunks.length; i++) {
+      expect(chunks[i].width).toBeGreaterThan(0);
+      expect(chunks[i].width).toBeLessThanOrEqual(1024);
+      if (i > 0) {
+        expect(chunks[i].startX).toBe(chunks[i - 1].startX + chunks[i - 1].width);
+      }
+      totalW += chunks[i].width;
+    }
+    expect(totalW).toBe(3474);
+
+    // ParallaxBackdrop bakes into RenderTextures (zero live scene.add.graphics() per-frame redraws)
+    expect(parallaxBackdropSource).toContain('.renderTexture(');
+    expect(parallaxBackdropSource).not.toContain('scene.add\n    .graphics()');
+    expect(parallaxBackdropSource).not.toContain('scene.add.graphics(');
+
+    // MobileGamepad uses zero-delay native touchstart/touchmove + cached D-Pad rect (no reflow on slide)
+    expect(mobileGamepadSource).toContain("'touchstart'");
+    expect(mobileGamepadSource).toContain("'touchmove'");
+    expect(mobileGamepadSource).toContain('cachedDpadRect');
+    expect(mobileGamepadSource).toContain('translate3d(');
+
+    // UIScene throttles 60Hz HUD countdown setText calls to avoid unnecessary WebGL texImage2D uploads
+    expect(uiSceneSource).toContain('lastTimerStatusText');
+    expect(uiSceneSource).toContain('lastFlashPowerText');
+    expect(uiSceneSource).toContain('lastStarPowerText');
   });
 });

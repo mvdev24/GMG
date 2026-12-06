@@ -44,7 +44,8 @@ export interface SwapButtonPresentation {
   accentColor: string;
 }
 
-export const DEFAULT_DPAD_DEADZONE = 0.18;
+/** Tight deadzone (~11% radius) for instant touch response without center wobble. */
+export const DEFAULT_DPAD_DEADZONE = 0.11;
 
 /**
  * Pure slide-to-steer D-Pad evaluator.
@@ -208,6 +209,7 @@ export class MobileGamepad {
   private readonly shellEl: HTMLElement;
   private readonly rootEl: HTMLElement;
   private readonly dpadEl: HTMLElement;
+  private readonly dpadThumbEl: HTMLElement;
   private readonly jumpBtn: HTMLButtonElement;
   private readonly abilityBtn: HTMLButtonElement;
   private readonly abilityMainEl: HTMLElement;
@@ -218,17 +220,22 @@ export class MobileGamepad {
   private visibilityState: GamepadVisibilityState;
   private isVisible = false;
   private onVisibilityChange?: (visible: boolean) => void;
+  private readonly supportsTouchEvents: boolean;
 
-  // Active pointer tracking (multi-touch independent per control)
-  private dpadPointerId: number | null = null;
+  // Cached D-Pad bounding rect (eliminates synchronous layout reflow during touchmove/pointermove)
+  private cachedDpadRect: DpadRect | null = null;
+  private lastVisualDirection: DpadVisualDirection = 'none';
+
+  // Active pointer / touch identifier tracking (multi-touch independent per control)
+  private dpadTouchId: number | null = null;
   private dpadState: { left: boolean; right: boolean; down: boolean } = {
     left: false,
     right: false,
     down: false,
   };
-  private jumpPointers = new Set<number>();
-  private abilityPointers = new Set<number>();
-  private swapPointers = new Set<number>();
+  private jumpIds = new Set<number>();
+  private abilityIds = new Set<number>();
+  private swapIds = new Set<number>();
 
   // HUD / Power-Up visual state
   private characterId: CharacterId = 'matteo';
@@ -245,6 +252,7 @@ export class MobileGamepad {
   }) {
     this.shellEl = options.shellEl;
     this.onVisibilityChange = options.onVisibilityChange;
+    this.supportsTouchEvents = typeof window !== 'undefined' && 'ontouchstart' in window;
     this.visibilityState = {
       activeScene: SCENES.BOOT,
       isTouchDevice: options.isTouchDevice ?? detectTouchDevice(),
@@ -255,6 +263,7 @@ export class MobileGamepad {
     const dom = this.buildDom();
     this.rootEl = dom.rootEl;
     this.dpadEl = dom.dpadEl;
+    this.dpadThumbEl = dom.dpadThumbEl;
     this.jumpBtn = dom.jumpBtn;
     this.abilityBtn = dom.abilityBtn;
     this.abilityMainEl = dom.abilityMainEl;
@@ -314,10 +323,10 @@ export class MobileGamepad {
     arrowDown.className = 'gamepad-dpad__arrow gamepad-dpad__arrow--down';
     arrowDown.textContent = '▼';
 
-    const thumb = document.createElement('span');
-    thumb.className = 'gamepad-dpad__thumb';
+    const dpadThumbEl = document.createElement('span');
+    dpadThumbEl.className = 'gamepad-dpad__thumb';
 
-    dpadEl.append(crossH, crossV, arrowLeft, arrowRight, arrowDown, thumb);
+    dpadEl.append(crossH, crossV, arrowLeft, arrowRight, arrowDown, dpadThumbEl);
     dpadZone.appendChild(dpadEl);
 
     // Right: Ergonomic action buttons (SALTA, ABILITÀ, CAMBIA)
@@ -369,6 +378,7 @@ export class MobileGamepad {
     return {
       rootEl,
       dpadEl,
+      dpadThumbEl,
       jumpBtn,
       abilityBtn,
       abilityMainEl,
@@ -388,15 +398,39 @@ export class MobileGamepad {
     }
   }
 
-  private applyDpadPointer(clientX: number, clientY: number): void {
-    const rect = this.dpadEl.getBoundingClientRect();
+  private measureDpadRect(): DpadRect {
+    const r = this.dpadEl.getBoundingClientRect();
+    const rect: DpadRect = {
+      left: r.left,
+      top: r.top,
+      width: r.width,
+      height: r.height,
+    };
+    this.cachedDpadRect = rect;
+    return rect;
+  }
+
+  private invalidateDpadRect = (): void => {
+    this.cachedDpadRect = null;
+  };
+
+  private applyDpadPoint(clientX: number, clientY: number, refreshRect = false): void {
+    const rect =
+      refreshRect || !this.cachedDpadRect || this.cachedDpadRect.width <= 0
+        ? this.measureDpadRect()
+        : this.cachedDpadRect;
     const res = computeDpadDirection(clientX, clientY, rect);
     const maxThumbTravel = Math.max(18, Math.min(rect.width, rect.height) * 0.24);
+    const tx = (res.thumbNormX * maxThumbTravel).toFixed(1);
+    const ty = (res.thumbNormY * maxThumbTravel).toFixed(1);
 
-    this.dpadEl.classList.add('is-active');
-    this.dpadEl.dataset.dir = res.direction;
-    this.dpadEl.style.setProperty('--dpad-x', `${(res.thumbNormX * maxThumbTravel).toFixed(1)}px`);
-    this.dpadEl.style.setProperty('--dpad-y', `${(res.thumbNormY * maxThumbTravel).toFixed(1)}px`);
+    // GPU-composited transform directly on thumb puck (zero parent style recalc)
+    this.dpadThumbEl.style.transform = `translate3d(calc(-50% + ${tx}px), calc(-50% + ${ty}px), 0)`;
+
+    if (res.direction !== this.lastVisualDirection) {
+      this.lastVisualDirection = res.direction;
+      this.dpadEl.dataset.dir = res.direction;
+    }
 
     if (
       res.left !== this.dpadState.left ||
@@ -413,11 +447,11 @@ export class MobileGamepad {
   }
 
   private resetDpad(): void {
-    this.dpadPointerId = null;
+    this.dpadTouchId = null;
+    this.lastVisualDirection = 'none';
     this.dpadEl.classList.remove('is-active');
     this.dpadEl.dataset.dir = 'none';
-    this.dpadEl.style.setProperty('--dpad-x', '0px');
-    this.dpadEl.style.setProperty('--dpad-y', '0px');
+    this.dpadThumbEl.style.transform = 'translate3d(-50%, -50%, 0)';
 
     if (this.dpadState.left || this.dpadState.right || this.dpadState.down) {
       this.dpadState = { left: false, right: false, down: false };
@@ -426,113 +460,185 @@ export class MobileGamepad {
   }
 
   private bindDpadEvents(): void {
+    // Native Touch Events on iOS Safari / Android -> zero gesture delay & zero reflow on slide
+    if (this.supportsTouchEvents) {
+      this.dpadEl.addEventListener(
+        'touchstart',
+        (ev: TouchEvent) => {
+          ev.preventDefault();
+          if (this.dpadTouchId !== null) return;
+          const touch = ev.changedTouches[0];
+          if (!touch) return;
+          this.dpadTouchId = touch.identifier;
+          this.dpadEl.classList.add('is-active');
+          this.applyDpadPoint(touch.clientX, touch.clientY, true);
+        },
+        { passive: false },
+      );
+
+      this.dpadEl.addEventListener(
+        'touchmove',
+        (ev: TouchEvent) => {
+          if (this.dpadTouchId === null) return;
+          for (let i = 0; i < ev.changedTouches.length; i++) {
+            const touch = ev.changedTouches[i];
+            if (touch.identifier === this.dpadTouchId) {
+              ev.preventDefault();
+              this.applyDpadPoint(touch.clientX, touch.clientY, false);
+              return;
+            }
+          }
+        },
+        { passive: false },
+      );
+
+      const endTouchDpad = (ev: TouchEvent): void => {
+        if (this.dpadTouchId === null) return;
+        for (let i = 0; i < ev.changedTouches.length; i++) {
+          if (ev.changedTouches[i].identifier === this.dpadTouchId) {
+            ev.preventDefault();
+            this.resetDpad();
+            return;
+          }
+        }
+      };
+
+      this.dpadEl.addEventListener('touchend', endTouchDpad, { passive: false });
+      this.dpadEl.addEventListener('touchcancel', endTouchDpad, { passive: false });
+    }
+
+    // Pointer Events fallback for desktop mouse / stylus testing (ignore touch if native active)
     this.dpadEl.addEventListener('pointerdown', (ev: PointerEvent) => {
+      if (this.supportsTouchEvents && ev.pointerType === 'touch') return;
       ev.preventDefault();
-      if (this.dpadPointerId !== null && this.dpadPointerId !== ev.pointerId) return;
-      this.dpadPointerId = ev.pointerId;
+      if (this.dpadTouchId !== null && this.dpadTouchId !== ev.pointerId) return;
+      this.dpadTouchId = ev.pointerId;
       this.capturePointerSafe(this.dpadEl, ev.pointerId);
-      this.applyDpadPointer(ev.clientX, ev.clientY);
+      this.dpadEl.classList.add('is-active');
+      this.applyDpadPoint(ev.clientX, ev.clientY, true);
     });
 
     this.dpadEl.addEventListener('pointermove', (ev: PointerEvent) => {
-      if (this.dpadPointerId !== ev.pointerId) return;
+      if (this.supportsTouchEvents && ev.pointerType === 'touch') return;
+      if (this.dpadTouchId !== ev.pointerId) return;
       ev.preventDefault();
-      this.applyDpadPointer(ev.clientX, ev.clientY);
+      this.applyDpadPoint(ev.clientX, ev.clientY, false);
     });
 
-    const endDpad = (ev: PointerEvent): void => {
-      if (this.dpadPointerId !== ev.pointerId) return;
+    const endPointerDpad = (ev: PointerEvent): void => {
+      if (this.supportsTouchEvents && ev.pointerType === 'touch') return;
+      if (this.dpadTouchId !== ev.pointerId) return;
       ev.preventDefault();
       this.resetDpad();
     };
 
-    this.dpadEl.addEventListener('pointerup', endDpad);
-    this.dpadEl.addEventListener('pointercancel', endDpad);
-    this.dpadEl.addEventListener('lostpointercapture', endDpad);
+    this.dpadEl.addEventListener('pointerup', endPointerDpad);
+    this.dpadEl.addEventListener('pointercancel', endPointerDpad);
+    this.dpadEl.addEventListener('lostpointercapture', endPointerDpad);
+  }
+
+  private bindMomentaryButton(
+    btn: HTMLButtonElement,
+    activeIds: Set<number>,
+    onDown: (wasEmpty: boolean) => void,
+    onUpAll?: () => void,
+  ): void {
+    const pressId = (id: number): void => {
+      const wasEmpty = activeIds.size === 0;
+      activeIds.add(id);
+      if (wasEmpty) {
+        btn.classList.add('is-pressed');
+      }
+      onDown(wasEmpty);
+    };
+
+    const releaseId = (id: number): void => {
+      if (!activeIds.has(id)) return;
+      activeIds.delete(id);
+      if (activeIds.size === 0) {
+        btn.classList.remove('is-pressed');
+        onUpAll?.();
+      }
+    };
+
+    if (this.supportsTouchEvents) {
+      btn.addEventListener(
+        'touchstart',
+        (ev: TouchEvent) => {
+          ev.preventDefault();
+          for (let i = 0; i < ev.changedTouches.length; i++) {
+            pressId(ev.changedTouches[i].identifier);
+          }
+        },
+        { passive: false },
+      );
+
+      const endTouch = (ev: TouchEvent): void => {
+        ev.preventDefault();
+        for (let i = 0; i < ev.changedTouches.length; i++) {
+          releaseId(ev.changedTouches[i].identifier);
+        }
+      };
+
+      btn.addEventListener('touchend', endTouch, { passive: false });
+      btn.addEventListener('touchcancel', endTouch, { passive: false });
+    }
+
+    btn.addEventListener('pointerdown', (ev: PointerEvent) => {
+      if (this.supportsTouchEvents && ev.pointerType === 'touch') return;
+      ev.preventDefault();
+      this.capturePointerSafe(btn, ev.pointerId);
+      pressId(ev.pointerId);
+    });
+
+    const endPointer = (ev: PointerEvent): void => {
+      if (this.supportsTouchEvents && ev.pointerType === 'touch') return;
+      if (!activeIds.has(ev.pointerId)) return;
+      ev.preventDefault();
+      releaseId(ev.pointerId);
+    };
+
+    btn.addEventListener('pointerup', endPointer);
+    btn.addEventListener('pointercancel', endPointer);
+    btn.addEventListener('lostpointercapture', endPointer);
   }
 
   private bindActionButtonEvents(): void {
     // SALTA: hold-capable (high jump on hold, jump-cut on early release, double tap for Double Jump)
-    this.jumpBtn.addEventListener('pointerdown', (ev: PointerEvent) => {
-      ev.preventDefault();
-      this.capturePointerSafe(this.jumpBtn, ev.pointerId);
-      const wasEmpty = this.jumpPointers.size === 0;
-      this.jumpPointers.add(ev.pointerId);
-      this.jumpBtn.classList.add('is-pressed');
-      if (wasEmpty) {
-        EventBus.emit('touch:input', { jumpPressed: true });
-      }
-    });
-
-    const releaseJump = (ev: PointerEvent): void => {
-      if (!this.jumpPointers.has(ev.pointerId)) return;
-      ev.preventDefault();
-      this.jumpPointers.delete(ev.pointerId);
-      if (this.jumpPointers.size === 0) {
-        this.jumpBtn.classList.remove('is-pressed');
+    this.bindMomentaryButton(
+      this.jumpBtn,
+      this.jumpIds,
+      (wasEmpty) => {
+        if (wasEmpty) {
+          EventBus.emit('touch:input', { jumpPressed: true });
+        }
+      },
+      () => {
         EventBus.emit('touch:input', { jumpPressed: false });
-      }
-    };
-
-    this.jumpBtn.addEventListener('pointerup', releaseJump);
-    this.jumpBtn.addEventListener('pointercancel', releaseJump);
-    this.jumpBtn.addEventListener('lostpointercapture', releaseJump);
+      },
+    );
 
     // ABILITÀ / FLASH!
-    this.abilityBtn.addEventListener('pointerdown', (ev: PointerEvent) => {
-      ev.preventDefault();
-      this.capturePointerSafe(this.abilityBtn, ev.pointerId);
-      this.abilityPointers.add(ev.pointerId);
-      this.abilityBtn.classList.add('is-pressed');
+    this.bindMomentaryButton(this.abilityBtn, this.abilityIds, () => {
       EventBus.emit('touch:input', { abilityPressed: true });
     });
 
-    const releaseAbility = (ev: PointerEvent): void => {
-      if (!this.abilityPointers.has(ev.pointerId)) return;
-      ev.preventDefault();
-      this.abilityPointers.delete(ev.pointerId);
-      if (this.abilityPointers.size === 0) {
-        this.abilityBtn.classList.remove('is-pressed');
-      }
-    };
-
-    this.abilityBtn.addEventListener('pointerup', releaseAbility);
-    this.abilityBtn.addEventListener('pointercancel', releaseAbility);
-    this.abilityBtn.addEventListener('lostpointercapture', releaseAbility);
-
     // CAMBIA (Matteo <-> Gloria)
-    this.swapBtn.addEventListener('pointerdown', (ev: PointerEvent) => {
-      ev.preventDefault();
-      this.capturePointerSafe(this.swapBtn, ev.pointerId);
-      this.swapPointers.add(ev.pointerId);
-      this.swapBtn.classList.add('is-pressed');
+    this.bindMomentaryButton(this.swapBtn, this.swapIds, () => {
       EventBus.emit('touch:input', { swapPressed: true });
     });
-
-    const releaseSwap = (ev: PointerEvent): void => {
-      if (!this.swapPointers.has(ev.pointerId)) return;
-      ev.preventDefault();
-      this.swapPointers.delete(ev.pointerId);
-      if (this.swapPointers.size === 0) {
-        this.swapBtn.classList.remove('is-pressed');
-      }
-    };
-
-    this.swapBtn.addEventListener('pointerup', releaseSwap);
-    this.swapBtn.addEventListener('pointercancel', releaseSwap);
-    this.swapBtn.addEventListener('lostpointercapture', releaseSwap);
   }
 
   private releaseAllInputs(): void {
     this.resetDpad();
-    if (this.jumpPointers.size > 0) {
-      this.jumpPointers.clear();
+    if (this.jumpIds.size > 0) {
+      this.jumpIds.clear();
       this.jumpBtn.classList.remove('is-pressed');
       EventBus.emit('touch:input', { jumpPressed: false });
     }
-    this.abilityPointers.clear();
+    this.abilityIds.clear();
     this.abilityBtn.classList.remove('is-pressed');
-    this.swapPointers.clear();
+    this.swapIds.clear();
     this.swapBtn.classList.remove('is-pressed');
   }
 
@@ -579,13 +685,19 @@ export class MobileGamepad {
       }),
       EventBus.on('powerup:status', (payload: PowerUpStatusPayload) => {
         const f = payload.cameraFlash;
-        this.cameraFlashActive = Boolean(f.active && f.remainingMs > 0 && f.shotsRemaining > 0);
+        const nextActive = Boolean(f.active && f.remainingMs > 0 && f.shotsRemaining > 0);
+        if (nextActive === this.cameraFlashActive && f.shotsRemaining === this.cameraFlashShots) {
+          return;
+        }
+        this.cameraFlashActive = nextActive;
         this.cameraFlashShots = f.shotsRemaining;
         this.refreshButtonVisuals();
       }),
     );
 
     window.addEventListener('blur', this.handleWindowBlur);
+    window.addEventListener('resize', this.invalidateDpadRect, { passive: true });
+    window.addEventListener('orientationchange', this.invalidateDpadRect, { passive: true });
     document.addEventListener('visibilitychange', this.handleDocumentVisibility);
   }
 
@@ -611,6 +723,7 @@ export class MobileGamepad {
     if (!force && nextVisible === this.isVisible) return;
 
     this.isVisible = nextVisible;
+    this.cachedDpadRect = null;
     this.rootEl.classList.toggle('is-visible', nextVisible);
     this.rootEl.setAttribute('aria-hidden', String(!nextVisible));
 
@@ -629,6 +742,8 @@ export class MobileGamepad {
     }
     this.unsubscribers = [];
     window.removeEventListener('blur', this.handleWindowBlur);
+    window.removeEventListener('resize', this.invalidateDpadRect);
+    window.removeEventListener('orientationchange', this.invalidateDpadRect);
     document.removeEventListener('visibilitychange', this.handleDocumentVisibility);
     this.rootEl.remove();
   }

@@ -14,10 +14,10 @@ export const PHYSICS = {
   APEX_VELOCITY_THRESHOLD: 90,
   APEX_GRAVITY_MULTIPLIER: 0.78,
   MAX_FALL_SPEED: 920,
-  GROUND_ACCEL: 2700,
-  GROUND_DECEL: 3100,
-  AIR_ACCEL: 1900,
-  AIR_DECEL: 1100,
+  GROUND_ACCEL: 3600,
+  GROUND_DECEL: 3800,
+  AIR_ACCEL: 2450,
+  AIR_DECEL: 1350,
   STOMP_BOUNCE_VELOCITY: -510,
   HURT_INVULN_MS: 1300,
   MAX_HP: 3,
@@ -55,6 +55,34 @@ export function computeParallaxOffset(
     x: baseX * (1 - scrollFactor),
     y: baseY * (1 - scrollFactor),
   };
+}
+
+export interface ParallaxChunkSlice {
+  startX: number;
+  width: number;
+}
+
+/**
+ * Pure helper: splits a wide parallax layer `[minX, maxX]` into GPU-safe horizontal slices
+ * (`<= maxChunkWidth`) so baked RenderTextures stay well below iOS Safari WebGL texture limits.
+ */
+export function computeParallaxChunks(
+  minX: number,
+  maxX: number,
+  maxChunkWidth = 1024,
+): ParallaxChunkSlice[] {
+  const safeMaxChunk = Math.max(64, Math.floor(maxChunkWidth));
+  const totalWidth = Math.max(1, Math.ceil(maxX - minX));
+  const chunks: ParallaxChunkSlice[] = [];
+  let cursor = Math.floor(minX);
+  const end = cursor + totalWidth;
+
+  while (cursor < end) {
+    const width = Math.min(safeMaxChunk, end - cursor);
+    chunks.push({ startX: cursor, width });
+    cursor += width;
+  }
+  return chunks;
 }
 
 /**

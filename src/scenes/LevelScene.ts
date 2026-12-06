@@ -873,8 +873,8 @@ export class LevelScene extends Phaser.Scene {
     const cam = this.cameras.main;
     cam.setZoom(RENDER_SCALE);
     cam.setBounds(0, 0, this.levelDef.width, this.levelDef.height);
-    cam.startFollow(this.player.sprite, true, 0.14, 0.14);
-    cam.setDeadzone(88, 48);
+    cam.startFollow(this.player.sprite, true, 0.22, 0.18);
+    cam.setDeadzone(56, 40);
   }
 
   private handleActivePowerUpCollected(kind: ActivePowerUpKind): void {

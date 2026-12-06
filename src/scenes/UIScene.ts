@@ -86,6 +86,13 @@ export class UIScene extends Phaser.Scene {
   private currentLevelId = 'world1_level1';
   private unsubscribers: Array<() => void> = [];
 
+  // Cached last-rendered HUD countdown strings to avoid 60Hz Canvas2D/WebGL texImage2D re-uploads
+  private lastAbilityStatusText = '';
+  private lastFlashPowerText = '';
+  private lastStarPowerText = '';
+  private lastTimerStatusText = '';
+  private lastTimerColor = '';
+
   constructor() {
     super(SCENES.UI);
   }
@@ -95,6 +102,11 @@ export class UIScene extends Phaser.Scene {
     this.unsubscribers = [];
     this.hearts = [];
     this.bossPips = [];
+    this.lastAbilityStatusText = '';
+    this.lastFlashPowerText = '';
+    this.lastStarPowerText = '';
+    this.lastTimerStatusText = '';
+    this.lastTimerColor = '';
     this.currentLevelId = data?.levelId ?? 'world1_level1';
 
     this.createTopHud(data?.levelTitle ?? '1-1 · Lockdown & Messages');
@@ -390,6 +402,7 @@ export class UIScene extends Phaser.Scene {
     if (!this.abilityStatusContainer) return;
     if (!payload.active || payload.remainingMs <= 0) {
       this.abilityStatusContainer.setVisible(false);
+      this.lastAbilityStatusText = '';
       this.layoutLeftStatusPills();
       return;
     }
@@ -400,9 +413,12 @@ export class UIScene extends Phaser.Scene {
     this.abilityStatusBg.setStrokeStyle(1.5, payload.accentHex, 0.95);
     this.abilityStatusBarFill.setFillStyle(payload.accentHex, 1);
     this.abilityStatusBarFill.width = Math.max(2, Math.round(208 * ratio));
-    this.abilityStatusLabel.setText(
-      payload.totalMs >= 1500 ? `✦ ${payload.label} · ${secs}s` : `✦ ${payload.label}`,
-    );
+    const nextLabel =
+      payload.totalMs >= 1500 ? `✦ ${payload.label} · ${secs}s` : `✦ ${payload.label}`;
+    if (nextLabel !== this.lastAbilityStatusText) {
+      this.lastAbilityStatusText = nextLabel;
+      this.abilityStatusLabel.setText(nextLabel);
+    }
     this.layoutLeftStatusPills();
   }
 
@@ -478,9 +494,14 @@ export class UIScene extends Phaser.Scene {
         const secs = (f.remainingMs / 1000).toFixed(1);
         this.flashPowerContainer.setVisible(true);
         this.flashPowerBarFill.width = Math.max(2, Math.round(152 * ratio));
-        this.flashPowerLabel.setText(`FLASH ${f.shotsRemaining}/${f.maxShots} · ${secs}s`);
+        const nextFlashLabel = `FLASH ${f.shotsRemaining}/${f.maxShots} · ${secs}s`;
+        if (nextFlashLabel !== this.lastFlashPowerText) {
+          this.lastFlashPowerText = nextFlashLabel;
+          this.flashPowerLabel.setText(nextFlashLabel);
+        }
       } else {
         this.flashPowerContainer.setVisible(false);
+        this.lastFlashPowerText = '';
       }
     }
 
@@ -494,9 +515,14 @@ export class UIScene extends Phaser.Scene {
         this.starPowerBg.setStrokeStyle(1.8, shimmer, 0.95);
         this.starPowerBarFill.setFillStyle(shimmer, 1);
         this.starPowerBarFill.width = Math.max(2, Math.round(152 * ratio));
-        this.starPowerLabel.setText(`★ STELLA SPRINT · ${secs}s`);
+        const nextStarLabel = `★ STELLA SPRINT · ${secs}s`;
+        if (nextStarLabel !== this.lastStarPowerText) {
+          this.lastStarPowerText = nextStarLabel;
+          this.starPowerLabel.setText(nextStarLabel);
+        }
       } else {
         this.starPowerContainer.setVisible(false);
+        this.lastStarPowerText = '';
       }
     }
 
@@ -555,6 +581,8 @@ export class UIScene extends Phaser.Scene {
     if (!this.timerStatusContainer) return;
     if (!payload.active || payload.remainingMs <= 0) {
       this.timerStatusContainer.setVisible(false);
+      this.lastTimerStatusText = '';
+      this.lastTimerColor = '';
       return;
     }
 
@@ -567,8 +595,16 @@ export class UIScene extends Phaser.Scene {
     this.timerStatusBg.setStrokeStyle(1.8, accent, 0.95);
     this.timerStatusBarFill.setFillStyle(accent, 1);
     this.timerStatusBarFill.width = Math.max(2, Math.round(216 * ratio));
-    this.timerStatusLabel.setColor(payload.warning ? '#ffe599' : '#b8faff');
-    this.timerStatusLabel.setText(`⏱ ${payload.label} · ${secs}s`);
+    const nextTimerColor = payload.warning ? '#ffe599' : '#b8faff';
+    if (nextTimerColor !== this.lastTimerColor) {
+      this.lastTimerColor = nextTimerColor;
+      this.timerStatusLabel.setColor(nextTimerColor);
+    }
+    const nextTimerText = `⏱ ${payload.label} · ${secs}s`;
+    if (nextTimerText !== this.lastTimerStatusText) {
+      this.lastTimerStatusText = nextTimerText;
+      this.timerStatusLabel.setText(nextTimerText);
+    }
   }
 
   private createAbilityToast(): void {

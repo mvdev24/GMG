@@ -246,8 +246,8 @@ export class Player {
 
     if (moveAxis !== 0) {
       const turningAround =
-        (moveAxis > 0 && body.velocity.x < -40) || (moveAxis < 0 && body.velocity.x > 40);
-      const effectiveAccel = turningAround && isGrounded ? accel * 1.65 : accel;
+        (moveAxis > 0 && body.velocity.x < -30) || (moveAxis < 0 && body.velocity.x > 30);
+      const effectiveAccel = turningAround && isGrounded ? accel * 1.8 : accel;
       const nextVx = Phaser.Math.Clamp(
         body.velocity.x + moveAxis * effectiveAccel * dtSec,
         -topSpeed,

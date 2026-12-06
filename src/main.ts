@@ -10,6 +10,8 @@ import { WorldMapScene } from '@/scenes/WorldMapScene';
 import { MobileGamepad } from '@/systems/MobileGamepad';
 import { detectTouchDevice, ViewportLayoutManager } from '@/systems/ViewportLayout';
 
+const isTouchDevice = detectTouchDevice();
+
 const config: Phaser.Types.Core.GameConfig = {
   type: Phaser.AUTO,
   parent: 'game-container',
@@ -17,8 +19,11 @@ const config: Phaser.Types.Core.GameConfig = {
   height: GAME_HEIGHT * RENDER_SCALE,
   backgroundColor: '#0b0917',
   pixelArt: false,
-  antialias: true,
+  antialias: !isTouchDevice,
   roundPixels: false,
+  render: {
+    powerPreference: 'high-performance',
+  },
   scale: {
     mode: Phaser.Scale.FIT,
     autoCenter: Phaser.Scale.CENTER_BOTH,
@@ -50,7 +55,6 @@ const shellEl = document.getElementById('app-shell');
 const containerEl = document.getElementById('game-container');
 
 if (shellEl && containerEl) {
-  const isTouchDevice = detectTouchDevice();
   const viewportLayout = new ViewportLayoutManager({
     shellEl,
     containerEl,

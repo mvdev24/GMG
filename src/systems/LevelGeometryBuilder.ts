@@ -4,6 +4,7 @@ import type { Player } from '@/entities/Player';
 import type { AtmosphereSystem } from './AtmosphereSystem';
 import { audioSystem } from './AudioSystem';
 import { HALF_TILE, HD_TILE_SCALE, type LevelControllerContext } from './LevelControllerContext';
+import { detectTouchDevice } from './ViewportLayout';
 
 /** Frame 3-slice (bordo sinistro / centro / bordo destro) per le piattaforme fluttuanti. */
 export function resolvePlatformTileFrame(tileIndex: number, col: number, cols: number): number {
@@ -60,6 +61,8 @@ export class LevelGeometryBuilder {
   }
 
   buildPlatforms(): void {
+    const mobileLightBudget = detectTouchDevice();
+
     for (const p of this.levelDef.platforms) {
       const cols = Math.ceil(p.width / TILE_SIZE);
       const rows = Math.ceil(p.height / TILE_SIZE);
@@ -84,16 +87,18 @@ export class LevelGeometryBuilder {
             .setDepth(2);
 
           // Soft warm amber glow halo & diagonal light cone on lit windows
+          // Grouped on separate depths (3 vs 3.2) so WebGL batches each texture cleanly
           if (frame === 2) {
             this.atmosphere.addSoftGlow(tx, ty, 38, 0xffbe55, 0.24, 3);
-            if ((r + c) % 2 === 0) {
-              this.atmosphere.addWindowLightCone(tx, ty + 10, c % 4 === 1, 0.13, 3);
+            const coneStep = mobileLightBudget ? 4 : 2;
+            if ((r + c) % coneStep === 0) {
+              this.atmosphere.addWindowLightCone(tx, ty + 10, c % 4 === 1, 0.13, 3.2);
             }
           }
         }
       }
 
-      // Soft ambient halo behind floating platforms (neon in World 1, warm sunset gold in World 2)
+      // Soft ambient halo behind floating platforms (grouped at depth 0.5 to avoid breaking tile batch)
       if (this.levelDef.worldId === 1) {
         if (p.tileIndex === 3) {
           this.atmosphere.addSoftGlow(
@@ -102,7 +107,7 @@ export class LevelGeometryBuilder {
             Math.max(48, p.width * 0.56),
             0x49d4ff,
             0.16,
-            1,
+            0.5,
           );
         } else if (p.tileIndex === 4) {
           this.atmosphere.addSoftGlow(
@@ -111,7 +116,7 @@ export class LevelGeometryBuilder {
             Math.max(52, p.width * 0.56),
             0xff4cd8,
             0.18,
-            1,
+            0.5,
           );
         }
       } else if (p.tileIndex === 4) {
@@ -121,28 +126,28 @@ export class LevelGeometryBuilder {
           Math.max(48, p.width * 0.5),
           0xffb852,
           0.11,
-          1,
+          0.5,
         );
       }
 
-      // Rooftop / borgo surface decoration (antennas/chimneys & wrought-iron railings)
+      // Rooftop / borgo surface decoration on same depth/texture (depth 2) for 1 WebGL batch
       if (p.tileIndex === 0 && p.width >= 320) {
         this.scene.add
           .image(p.x + 48, p.y - HALF_TILE, this.tilesetKey, 11)
           .setScale(HD_TILE_SCALE)
-          .setDepth(1);
+          .setDepth(2);
         if (p.width >= 480) {
           this.scene.add
             .image(p.x + p.width - 52, p.y - HALF_TILE, this.tilesetKey, 11)
             .setScale(HD_TILE_SCALE)
             .setFlipX(true)
-            .setDepth(1);
+            .setDepth(2);
         }
         for (let rx = 96; rx < p.width - 64; rx += 64) {
           this.scene.add
             .image(p.x + rx, p.y - HALF_TILE, this.tilesetKey, 12)
             .setScale(HD_TILE_SCALE)
-            .setDepth(1);
+            .setDepth(2);
         }
       }
 
