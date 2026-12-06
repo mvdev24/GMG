@@ -1,5 +1,24 @@
 export type CharacterId = 'matteo' | 'gloria';
 
+export type AbilityId =
+  | 'explorer_pulse'
+  | 'strategic_connection'
+  | 'double_jump'
+  | 'tactical_map';
+
+export interface AbilityDefinition {
+  id: AbilityId;
+  characterId: CharacterId;
+  name: string;
+  shortLabel: string;
+  description: string;
+  unlockWorldId: number;
+  kind: 'active' | 'passive';
+  accentColor: string;
+  accentHex: number;
+  durationMs?: number;
+}
+
 export interface CharacterStats {
   id: CharacterId;
   name: string;
@@ -23,12 +42,15 @@ export interface WorldLevelSummary {
   implemented: boolean;
 }
 
+export type EnemyThemeId = 'lockdown_tech' | 'tuscany_borgo';
+
 export interface WorldDefinition {
   id: number;
   slug: string;
   name: string;
   italianSubtitle: string;
   themeSummary: string;
+  enemyTheme?: EnemyThemeId;
   palette: {
     skyTop: string;
     skyBottom: string;
@@ -72,7 +94,15 @@ export interface HazardData {
   tileIndex: number;
 }
 
-export type EnemyKind = 'shell_turtle' | 'thrower' | 'turret' | 'lag_drone';
+export type EnemyKind =
+  | 'shell_turtle'
+  | 'thrower'
+  | 'turret'
+  | 'lag_drone'
+  | 'spiky'
+  | 'charger'
+  | 'shield_guard'
+  | 'hopper';
 
 export interface EnemySpawnData {
   id: string;
@@ -87,15 +117,67 @@ export interface EnemySpawnData {
   initialDelayMs?: number;
 }
 
-export type BlockRewardKind = 'coin' | 'multi_coin' | 'heart' | 'shield';
+export type BlockRewardKind =
+  | 'coin'
+  | 'multi_coin'
+  | 'heart'
+  | 'shield'
+  | 'camera_flash'
+  | 'star_sprint';
+
+/** Ricompensa di un blocco `?` (alias semantico di `BlockRewardKind`). */
+export type InteractiveBlockReward = BlockRewardKind;
+
+/** Power-up attivi a tempo che si ottengono dai blocchi `?`. */
+export type ActivePowerUpKind = 'camera_flash' | 'star_sprint';
 
 export interface InteractiveBlockData {
   id: string;
   x: number;
   y: number;
-  reward: BlockRewardKind;
+  reward: InteractiveBlockReward;
   coinCount?: number;
   hidden?: boolean;
+}
+
+export interface SpringPadData {
+  id: string;
+  x: number;
+  y: number;
+  boostVelocity?: number;
+}
+
+export interface CrumblingPlatformData {
+  id: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  shakeMs?: number;
+  respawnMs?: number;
+}
+
+export interface TimedSwitchPlatformTarget {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  oneWay?: boolean;
+}
+
+export interface TimedSwitchCoinTarget {
+  x: number;
+  y: number;
+}
+
+export interface TimedSwitchData {
+  id: string;
+  x: number;
+  y: number;
+  durationMs?: number;
+  label?: string;
+  platforms?: TimedSwitchPlatformTarget[];
+  coins?: TimedSwitchCoinTarget[];
 }
 
 export interface CollectibleData {
@@ -157,7 +239,7 @@ export interface DialogueLine {
   emotion?: DialogueEmotion;
 }
 
-export type BossKind = 'lockdown_buffer';
+export type BossKind = 'lockdown_buffer' | 'tuscan_sentinel';
 
 export interface BossData {
   id: string;
@@ -181,6 +263,7 @@ export interface BossData {
 export interface LevelDefinition {
   id: string;
   worldId: number;
+  enemyTheme?: EnemyThemeId;
   code: string;
   name: string;
   italianSubtitle: string;
@@ -194,6 +277,9 @@ export interface LevelDefinition {
   hazards: HazardData[];
   enemies: EnemySpawnData[];
   interactiveBlocks?: InteractiveBlockData[];
+  springPads?: SpringPadData[];
+  crumblingPlatforms?: CrumblingPlatformData[];
+  timedSwitches?: TimedSwitchData[];
   collectibles: CollectibleData[];
   secretZones: SecretZoneData[];
   mechanisms: MechanismData[];
@@ -216,5 +302,8 @@ export interface GameSaveData {
   version: number;
   lastPlayedCharacter: CharacterId;
   unlockedWorldIds: number[];
+  unlockedAbilityIds: AbilityId[];
   levels: Record<string, LevelSaveRecord>;
+  /** Modalità Relax (5 cuori, burroni indolori). Retrocompatibile: default `false`. */
+  relaxMode: boolean;
 }

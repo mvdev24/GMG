@@ -1,7 +1,13 @@
-import type { CharacterId, GameSaveData, LevelSaveRecord } from '@/data/types';
+import {
+  getAbilitiesUnlockedForWorlds,
+  hasAbility as hasAbilityInList,
+  isValidAbilityId,
+} from '@/data/abilities';
+import type { AbilityId, CharacterId, GameSaveData, LevelSaveRecord } from '@/data/types';
 import { getWorldById, WORLDS } from '@/data/worlds';
 
 export const SAVE_STORAGE_KEY = 'our_journey_save_v1';
+export const CURRENT_SAVE_VERSION = 3;
 
 export interface StorageLike {
   getItem(key: string): string | null;
@@ -36,11 +42,24 @@ export interface SaveCompletionInput {
 
 function createDefaultSave(): GameSaveData {
   return {
-    version: 1,
+    version: CURRENT_SAVE_VERSION,
     lastPlayedCharacter: 'matteo',
     unlockedWorldIds: [1],
+    unlockedAbilityIds: getAbilitiesUnlockedForWorlds([1]),
     levels: {},
+    relaxMode: false,
   };
+}
+
+function mergeUnlockedAbilities(
+  unlockedWorldIds: readonly number[],
+  existingAbilities?: unknown,
+): AbilityId[] {
+  const fromWorlds = getAbilitiesUnlockedForWorlds(unlockedWorldIds);
+  const validStored = Array.isArray(existingAbilities)
+    ? existingAbilities.filter(isValidAbilityId)
+    : [];
+  return Array.from(new Set<AbilityId>([...fromWorlds, ...validStored]));
 }
 
 function resolveDefaultStorage(): StorageLike {
@@ -66,15 +85,37 @@ export class SaveSystem {
       const raw = this.storage.getItem(SAVE_STORAGE_KEY);
       if (!raw) return createDefaultSave();
       const parsed = JSON.parse(raw) as Partial<GameSaveData>;
-      return {
-        version: typeof parsed.version === 'number' ? parsed.version : 1,
+      const unlockedWorldIds =
+        Array.isArray(parsed.unlockedWorldIds) && parsed.unlockedWorldIds.length > 0
+          ? Array.from(
+              new Set(
+                [1, ...parsed.unlockedWorldIds.filter((id): id is number => typeof id === 'number')],
+              ),
+            ).sort((a, b) => a - b)
+          : [1];
+      const unlockedAbilityIds = mergeUnlockedAbilities(
+        unlockedWorldIds,
+        parsed.unlockedAbilityIds,
+      );
+      const migrated: GameSaveData = {
+        version: CURRENT_SAVE_VERSION,
         lastPlayedCharacter:
           parsed.lastPlayedCharacter === 'gloria' ? 'gloria' : 'matteo',
-        unlockedWorldIds: Array.isArray(parsed.unlockedWorldIds) && parsed.unlockedWorldIds.length > 0
-          ? Array.from(new Set([1, ...parsed.unlockedWorldIds]))
-          : [1],
+        unlockedWorldIds,
+        unlockedAbilityIds,
         levels: parsed.levels && typeof parsed.levels === 'object' ? parsed.levels : {},
+        // v3: Modalità Relax opzionale (retrocompatibile: i salvataggi v1/v2 ripartono con `false`)
+        relaxMode: parsed.relaxMode === true,
       };
+      // Persist silent migration from v1/v2 (or missing unlockedAbilityIds / relaxMode) once safely
+      if (
+        parsed.version !== CURRENT_SAVE_VERSION ||
+        !Array.isArray(parsed.unlockedAbilityIds) ||
+        typeof parsed.relaxMode !== 'boolean'
+      ) {
+        this.persist(migrated);
+      }
+      return migrated;
     } catch {
       return createDefaultSave();
     }
@@ -91,6 +132,17 @@ export class SaveSystem {
   saveCharacterPreference(characterId: CharacterId): GameSaveData {
     const save = this.loadSave();
     save.lastPlayedCharacter = characterId;
+    this.persist(save);
+    return save;
+  }
+
+  isRelaxMode(): boolean {
+    return this.loadSave().relaxMode;
+  }
+
+  setRelaxMode(enabled: boolean): GameSaveData {
+    const save = this.loadSave();
+    save.relaxMode = enabled;
     this.persist(save);
     return save;
   }
@@ -128,7 +180,14 @@ export class SaveSystem {
       !save.unlockedWorldIds.includes(nextWorldId)
     ) {
       save.unlockedWorldIds.push(nextWorldId);
+      save.unlockedWorldIds.sort((a, b) => a - b);
     }
+
+    // Sincronizza le abilità sbloccate con i mondi sbloccati
+    save.unlockedAbilityIds = mergeUnlockedAbilities(
+      save.unlockedWorldIds,
+      save.unlockedAbilityIds,
+    );
 
     if (input.characterId) {
       save.lastPlayedCharacter = input.characterId;
@@ -136,6 +195,39 @@ export class SaveSystem {
 
     this.persist(save);
     return save;
+  }
+
+  getUnlockedAbilities(): AbilityId[] {
+    return this.loadSave().unlockedAbilityIds;
+  }
+
+  hasAbility(abilityId: AbilityId): boolean {
+    return hasAbilityInList(this.loadSave().unlockedAbilityIds, abilityId);
+  }
+
+  unlockAbility(abilityId: AbilityId): GameSaveData {
+    const save = this.loadSave();
+    if (!save.unlockedAbilityIds.includes(abilityId)) {
+      save.unlockedAbilityIds.push(abilityId);
+      this.persist(save);
+    }
+    return save;
+  }
+
+  getGlobalFurthestUnlockedLevelId(): string {
+    const save = this.loadSave();
+    let chosen = 'world1_level1';
+    for (const world of WORLDS) {
+      const worldUnlocked =
+        world.unlockedByDefault || save.unlockedWorldIds.includes(world.id);
+      if (!worldUnlocked) continue;
+      for (const lvl of world.levels) {
+        if (lvl.implemented && this.isLevelUnlocked(lvl.id)) {
+          chosen = lvl.id;
+        }
+      }
+    }
+    return chosen;
   }
 
   isLevelUnlocked(levelId: string): boolean {

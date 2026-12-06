@@ -11,6 +11,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import sharp from 'sharp';
+import { ENEMY_SHEET_GENERATORS, generateWorld2Enemies } from './generate-enemy-assets.mjs';
 
 const ROOT = process.cwd();
 const OUT = (rel) => path.join(ROOT, 'public/assets', rel);
@@ -769,20 +770,734 @@ export async function generateHdCollectibles() {
   console.log(`Generated ${path.relative(ROOT, outFile)} (${width}x${s}, ${frames} frames HD 64x64)`);
 }
 
+/**
+ * Mondo 2: "The First Escape" (Toscana al tramonto dorato — colline ocra/erba,
+ * pietra di borgo, muretti a secco, ponti in legno, tetti in terracotta, siepi spinose,
+ * lanterne calde e cartelli in legno).
+ *
+ * 24 tile 64x64 (1536x64), identico contratto di indici del Mondo 1:
+ *  0: terreno erboso/ocra toscano
+ *  1: muro in pietra di borgo toscano
+ *  2: finestra calda ad arco di borgo/casale
+ *  3: ponte in legno (standalone)
+ *  4: tetto in terracotta / pedana a tema (standalone)
+ *  5: muretto a secco
+ *  6: muro in pietra incrinato segreto (Matteo [E])
+ *  7: ponte di luce dorata (Gloria [E])
+ *  8: siepe di rovi e spine (hazard)
+ *  9/10: terminale in pietra antica Off / On
+ *  11: comignolo in terracotta / decorazione borgo
+ *  12: balaustra / ringhiera in ferro battuto
+ *  13: finestra ad arco con persiane chiuse
+ *  14: cartello in legno toscano
+ *  15: lanterna checkpoint calda in ferro battuto
+ *  16–17: angoli sx/dx terreno/pietra toscana
+ *  18–20: ponte in legno 3-slice (sx, centro, dx)
+ *  21–23: tetto in terracotta 3-slice (sx, centro, dx)
+ */
+export async function generateWorld2Tiles() {
+  const s = TILE;
+  const cols = 24;
+  const width = s * cols;
+  const tile = (idx, content) => `<g transform="translate(${idx * s},0)">${content}</g>`;
+
+  const tuscanStoneWall = (seedOffset = 0) =>
+    buildBrickPattern({
+      y: 0,
+      rows: 5,
+      rowH: 12.8,
+      palette: ['#A6805C', '#B88F67', '#946E4D', '#C49B72', '#876347'],
+      highlight: '#EBD0A4',
+      shadow: '#5C3D28',
+      mortar: '#422B1D',
+      seedOffset,
+    });
+
+  const tuscanEarthBody = (seedOffset = 0) =>
+    buildBrickPattern({
+      y: 16,
+      rows: 4,
+      rowH: 12,
+      palette: ['#9E6A43', '#B0774B', '#8C5B38', '#BA8052'],
+      highlight: '#D99E6A',
+      shadow: '#5C351E',
+      mortar: '#472816',
+      seedOffset,
+    });
+
+  const grassTop = `
+    <!-- Shadow under grassy lip -->
+    <rect x="0" y="15" width="64" height="5" fill="#3D2112" opacity="0.55" />
+    <!-- Golden-olive Tuscan turf -->
+    <rect x="0" y="0" width="64" height="14" fill="url(#tuscGrass)" />
+    <!-- Sunlit top grass rim -->
+    <rect x="0" y="0" width="64" height="3.2" fill="#E3D96B" opacity="0.82" />
+    <!-- Overhanging grass tufts -->
+    <path d="M 0 12 Q 7 19 14 13 Q 22 20 30 13 Q 38 19 46 13 Q 55 20 64 12 L 64 10 L 0 10 Z" fill="#5D7330" />
+    <path d="M 3 11 Q 8 16 12 11 M 21 11 Q 26 17 31 11 M 41 11 Q 47 16 52 11" fill="none" stroke="#8FA842" stroke-width="1.8" stroke-linecap="round" opacity="0.7" />
+    <!-- Small warm pebbles in ochre soil -->
+    <ellipse cx="14" cy="30" rx="5.5" ry="3.2" fill="#C99A6B" stroke="#59351E" stroke-width="1.2" opacity="0.82" />
+    <ellipse cx="47" cy="44" rx="6" ry="3.6" fill="#BA895B" stroke="#59351E" stroke-width="1.2" opacity="0.82" />
+    <circle cx="31" cy="54" r="3" fill="#D1A677" opacity="0.65" />
+  `;
+
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${s}" viewBox="0 0 ${width} ${s}">
+    <defs>
+      <linearGradient id="tuscGrass" x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stop-color="#9EB846" />
+        <stop offset="48%" stop-color="#6F8C32" />
+        <stop offset="100%" stop-color="#4A5E22" />
+      </linearGradient>
+      <linearGradient id="tuscWinWarm" x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stop-color="#FFF6C2" />
+        <stop offset="42%" stop-color="#FFCA5C" />
+        <stop offset="85%" stop-color="#E8842E" />
+        <stop offset="100%" stop-color="#BA541A" />
+      </linearGradient>
+      <linearGradient id="woodPlank" x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stop-color="#C98A53" />
+        <stop offset="32%" stop-color="#9E6234" />
+        <stop offset="82%" stop-color="#70401E" />
+        <stop offset="100%" stop-color="#4D2912" />
+      </linearGradient>
+      <linearGradient id="terracottaTile" x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stop-color="#F08D5B" />
+        <stop offset="35%" stop-color="#CF5B32" />
+        <stop offset="78%" stop-color="#9C381B" />
+        <stop offset="100%" stop-color="#69200E" />
+      </linearGradient>
+      <linearGradient id="goldBridge" x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stop-color="#FFF7C4" />
+        <stop offset="35%" stop-color="#FFBA52" />
+        <stop offset="100%" stop-color="#C94B72" />
+      </linearGradient>
+      <linearGradient id="thornGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stop-color="#FFE0C2" />
+        <stop offset="28%" stop-color="#D94B3D" />
+        <stop offset="75%" stop-color="#6B2121" />
+        <stop offset="100%" stop-color="#2E1214" />
+      </linearGradient>
+      <radialGradient id="tuscLanternGlow" cx="50%" cy="50%" r="50%">
+        <stop offset="0%" stop-color="#FFF7B8" stop-opacity="0.92" />
+        <stop offset="50%" stop-color="#FFB845" stop-opacity="0.46" />
+        <stop offset="100%" stop-color="#E87A24" stop-opacity="0" />
+      </radialGradient>
+      <radialGradient id="tuscWinGlow" cx="50%" cy="50%" r="50%">
+        <stop offset="0%" stop-color="#FFD470" stop-opacity="0.34" />
+        <stop offset="100%" stop-color="#E8842E" stop-opacity="0" />
+      </radialGradient>
+      <radialGradient id="tuscTermGlow" cx="50%" cy="50%" r="50%">
+        <stop offset="0%" stop-color="#FFE685" stop-opacity="0.58" />
+        <stop offset="60%" stop-color="#FF9E44" stop-opacity="0.2" />
+        <stop offset="100%" stop-color="#FF9E44" stop-opacity="0" />
+      </radialGradient>
+    </defs>
+
+    <!-- 0: Terreno erboso/ocra toscano -->
+    ${tile(0, `${tuscanEarthBody(1)}${grassTop}`)}
+
+    <!-- 1: Pietra di borgo toscano -->
+    ${tile(1, tuscanStoneWall(2))}
+
+    <!-- 2: Finestra calda ad arco di borgo toscano con persiane verde salvia -->
+    ${tile(
+      2,
+      `
+      ${tuscanStoneWall(3)}
+      <ellipse cx="32" cy="31" rx="29" ry="28" fill="url(#tuscWinGlow)" />
+      <!-- Persiane verde salvia aperte ai lati -->
+      <rect x="3" y="13" width="11" height="40" rx="1.5" fill="#527355" stroke="#263829" stroke-width="1.8" />
+      <line x1="5" y1="19" x2="12" y2="19" stroke="#354D38" stroke-width="1.4" />
+      <line x1="5" y1="26" x2="12" y2="26" stroke="#354D38" stroke-width="1.4" />
+      <line x1="5" y1="33" x2="12" y2="33" stroke="#354D38" stroke-width="1.4" />
+      <line x1="5" y1="40" x2="12" y2="40" stroke="#354D38" stroke-width="1.4" />
+      <line x1="5" y1="47" x2="12" y2="47" stroke="#354D38" stroke-width="1.4" />
+      <rect x="50" y="13" width="11" height="40" rx="1.5" fill="#527355" stroke="#263829" stroke-width="1.8" />
+      <line x1="52" y1="19" x2="59" y2="19" stroke="#354D38" stroke-width="1.4" />
+      <line x1="52" y1="26" x2="59" y2="26" stroke="#354D38" stroke-width="1.4" />
+      <line x1="52" y1="33" x2="59" y2="33" stroke="#354D38" stroke-width="1.4" />
+      <line x1="52" y1="40" x2="59" y2="40" stroke="#354D38" stroke-width="1.4" />
+      <line x1="52" y1="47" x2="59" y2="47" stroke="#354D38" stroke-width="1.4" />
+      <!-- Arco in pietra chiara -->
+      <path d="M 14 53 L 14 23 A 18 16 0 0 1 50 23 L 50 53 Z" fill="#3B2518" stroke="#D9B68C" stroke-width="2.4" />
+      <!-- Vetro dorato caldo -->
+      <path d="M 17 51 L 17 24 A 15 13 0 0 1 47 24 L 47 51 Z" fill="url(#tuscWinWarm)" />
+      <polygon points="19,20 31,14 23,36 19,36" fill="#FFFFFF" opacity="0.42" />
+      <rect x="30.8" y="12" width="2.4" height="39" fill="#4D2D1D" />
+      <rect x="17" y="31" width="30" height="2.4" fill="#4D2D1D" />
+      <!-- Davanzale in pietra + piccolo vaso terracotta -->
+      <rect x="11" y="51" width="42" height="6.5" rx="2" fill="#D9B68C" stroke="#452B1B" stroke-width="1.8" />
+      <polygon points="27,51 37,51 35,44 29,44" fill="#C9562E" stroke="#4D1F10" stroke-width="1.2" />
+      <circle cx="32" cy="43" r="3.4" fill="#5D8A38" />
+      <circle cx="30" cy="41.5" r="1.4" fill="#FF6B78" />
+      <circle cx="34" cy="42" r="1.4" fill="#FFD166" />
+      `,
+    )}
+
+    <!-- 3: Ponte in legno rustico (standalone) -->
+    ${tile(
+      3,
+      `
+      <rect x="2" y="10" width="60" height="26" rx="5" fill="url(#woodPlank)" stroke="#331A0B" stroke-width="2.8" />
+      <rect x="5" y="12" width="54" height="4" rx="2" fill="#EBB47A" opacity="0.6" />
+      <line x1="22" y1="10" x2="22" y2="36" stroke="#3D1F0D" stroke-width="2.2" />
+      <line x1="42" y1="10" x2="42" y2="36" stroke="#3D1F0D" stroke-width="2.2" />
+      <!-- Chiodi e trave inferiore -->
+      <rect x="4" y="34" width="56" height="8" rx="2" fill="#5C3217" stroke="#2B1408" stroke-width="2" />
+      <circle cx="12" cy="18" r="2" fill="#402212" />
+      <circle cx="32" cy="18" r="2" fill="#402212" />
+      <circle cx="52" cy="18" r="2" fill="#402212" />
+      <!-- Corde decorative sotto il ponte -->
+      <path d="M 4 42 Q 32 54 60 42" fill="none" stroke="#C99B63" stroke-width="2.6" stroke-linecap="round" />
+      `,
+    )}
+
+    <!-- 4: Tetto in tegole di terracotta toscana (standalone) -->
+    ${tile(
+      4,
+      `
+      <!-- Grondaia / cornicione caldo sotto le tegole -->
+      <rect x="2" y="32" width="60" height="14" rx="3" fill="#B58D65" stroke="#3D2212" stroke-width="2.4" />
+      <rect x="5" y="34" width="54" height="3" fill="#E3C39A" opacity="0.6" />
+      <!-- Coppi curvi in terracotta -->
+      <rect x="1" y="10" width="16" height="25" rx="6" fill="url(#terracottaTile)" stroke="#42170A" stroke-width="2.2" />
+      <rect x="16.5" y="10" width="16" height="25" rx="6" fill="url(#terracottaTile)" stroke="#42170A" stroke-width="2.2" />
+      <rect x="32" y="10" width="16" height="25" rx="6" fill="url(#terracottaTile)" stroke="#42170A" stroke-width="2.2" />
+      <rect x="47.5" y="10" width="15.5" height="25" rx="6" fill="url(#terracottaTile)" stroke="#42170A" stroke-width="2.2" />
+      <!-- Luce radente dorata sui coppi -->
+      <rect x="5" y="13" width="6" height="16" rx="3" fill="#FFC48C" opacity="0.45" />
+      <rect x="20.5" y="13" width="6" height="16" rx="3" fill="#FFC48C" opacity="0.45" />
+      <rect x="36" y="13" width="6" height="16" rx="3" fill="#FFC48C" opacity="0.45" />
+      <rect x="51" y="13" width="6" height="16" rx="3" fill="#FFC48C" opacity="0.45" />
+      `,
+    )}
+
+    <!-- 5: Muretto a secco toscano -->
+    ${tile(
+      5,
+      `
+      <rect x="0" y="6" width="64" height="44" rx="4" fill="#4A3425" stroke="#291B12" stroke-width="2.4" />
+      <!-- Pietre irregolari impilate a secco -->
+      <rect x="2" y="8" width="22" height="13" rx="4.5" fill="#C4A581" stroke="#402C1E" stroke-width="1.8" />
+      <rect x="25" y="8" width="18" height="13" rx="4.5" fill="#B3916D" stroke="#402C1E" stroke-width="1.8" />
+      <rect x="44" y="8" width="18" height="13" rx="4.5" fill="#CFAF89" stroke="#402C1E" stroke-width="1.8" />
+      <rect x="2" y="22" width="15" height="13" rx="4.5" fill="#A68462" stroke="#402C1E" stroke-width="1.8" />
+      <rect x="18" y="22" width="26" height="13" rx="4.5" fill="#C9A882" stroke="#402C1E" stroke-width="1.8" />
+      <rect x="45" y="22" width="17" height="13" rx="4.5" fill="#9E7C5A" stroke="#402C1E" stroke-width="1.8" />
+      <rect x="2" y="36" width="24" height="12" rx="4" fill="#B89670" stroke="#402C1E" stroke-width="1.8" />
+      <rect x="27" y="36" width="19" height="12" rx="4" fill="#9E7B59" stroke="#402C1E" stroke-width="1.8" />
+      <rect x="47" y="36" width="15" height="12" rx="4" fill="#BF9E78" stroke="#402C1E" stroke-width="1.8" />
+      <!-- Riflesso dorato superiore + piccolo ciuffo di muschio -->
+      <rect x="4" y="9.5" width="56" height="2.4" rx="1" fill="#F5DFB8" opacity="0.65" />
+      <ellipse cx="24" cy="21.5" rx="6" ry="2.2" fill="#78943B" opacity="0.85" />
+      <ellipse cx="47" cy="35.5" rx="5" ry="2" fill="#6D8735" opacity="0.8" />
+      `,
+    )}
+
+    <!-- 6: Muro segreto incrinato in pietra toscana (Matteo [E]) -->
+    ${tile(
+      6,
+      `
+      ${tuscanStoneWall(6)}
+      <path d="M 19 2 L 31 18 L 22 33 L 39 47 L 28 62" fill="none" stroke="#36E8D9" stroke-width="9" stroke-linecap="round" opacity="0.28" />
+      <path d="M 19 2 L 31 18 L 22 33 L 39 47 L 28 62 M 31 18 L 49 27 M 22 33 L 7 41 M 39 47 L 54 43"
+        fill="none" stroke="#24150D" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round" />
+      <path d="M 19 2 L 31 18 L 22 33 L 39 47 L 28 62 M 31 18 L 49 27 M 22 33 L 7 41 M 39 47 L 54 43"
+        fill="none" stroke="#5BF5E8" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" />
+      <path d="M 19 2 L 31 18 L 22 33 L 39 47 L 28 62"
+        fill="none" stroke="#E0FFFC" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" />
+      `,
+    )}
+
+    <!-- 7: Ponte di luce dorata/strategica (Gloria [E]) -->
+    ${tile(
+      7,
+      `
+      <rect x="0" y="8" width="64" height="38" rx="6" fill="#FFBA52" opacity="0.26" />
+      <rect x="0" y="13" width="64" height="28" rx="4" fill="url(#goldBridge)" opacity="0.94" />
+      <rect x="0" y="13" width="64" height="3.5" fill="#FFFBE0" />
+      <rect x="0" y="38.5" width="64" height="2.5" fill="#FFD166" opacity="0.9" />
+      <line x1="0" y1="22" x2="64" y2="22" stroke="#FFFFFF" stroke-width="1.5" opacity="0.65" />
+      <line x1="0" y1="28" x2="64" y2="28" stroke="#FFF2A8" stroke-width="1.8" opacity="0.78" />
+      <polygon points="16,20 22,27 16,34 10,27" fill="#FFFFFF" opacity="0.4" />
+      <polygon points="48,20 54,27 48,34 42,27" fill="#FFFFFF" opacity="0.4" />
+      `,
+    )}
+
+    <!-- 8: Siepe di rovi e spine toscane (hazard) -->
+    ${tile(
+      8,
+      `
+      <!-- Base cespuglio rovo scuro -->
+      <ellipse cx="18" cy="52" rx="16" ry="11" fill="#2F3B1F" stroke="#181F10" stroke-width="2" />
+      <ellipse cx="36" cy="50" rx="18" ry="12" fill="#3B4A26" stroke="#181F10" stroke-width="2" />
+      <ellipse cx="50" cy="53" rx="13" ry="10" fill="#2A361C" stroke="#181F10" stroke-width="2" />
+      <!-- Spine cremisi-ambra chiaramente leggibili come pericolo -->
+      <polygon points="5,53 15,14 25,53" fill="url(#thornGrad)" stroke="#240B0B" stroke-width="2.6" stroke-linejoin="round" />
+      <polygon points="20,53 32,8 44,53" fill="url(#thornGrad)" stroke="#240B0B" stroke-width="2.8" stroke-linejoin="round" />
+      <polygon points="39,53 49,15 59,53" fill="url(#thornGrad)" stroke="#240B0B" stroke-width="2.6" stroke-linejoin="round" />
+      <polygon points="13,50 15,20 17,50" fill="#FFE6CC" opacity="0.52" />
+      <polygon points="29.5,50 32,14 34.5,50" fill="#FFE6CC" opacity="0.62" />
+      <polygon points="47,50 49,21 51,50" fill="#FFE6CC" opacity="0.52" />
+      `,
+    )}
+
+    <!-- 9: Piedistallo/terminale in pietra antica Off -->
+    ${tile(
+      9,
+      `
+      <rect x="14" y="12" width="36" height="50" rx="6" fill="#9E7E5E" stroke="#3B271A" stroke-width="2.8" />
+      <rect x="16" y="14" width="32" height="4" rx="2" fill="#D9B993" opacity="0.7" />
+      <rect x="20" y="20" width="24" height="19" rx="3" fill="#382820" stroke="#6E523D" stroke-width="2" />
+      <circle cx="32" cy="46" r="4" fill="#D94B4B" stroke="#2E1111" stroke-width="1.5" />
+      `,
+    )}
+
+    <!-- 10: Piedistallo/terminale in pietra antica On -->
+    ${tile(
+      10,
+      `
+      <circle cx="32" cy="28" r="28" fill="url(#tuscTermGlow)" />
+      <rect x="14" y="12" width="36" height="50" rx="6" fill="#B5926E" stroke="#3B271A" stroke-width="2.8" />
+      <rect x="16" y="14" width="32" height="4" rx="2" fill="#EBD0A4" opacity="0.8" />
+      <rect x="20" y="20" width="24" height="19" rx="3" fill="#FFD166" stroke="#FFF8D4" stroke-width="2" />
+      <circle cx="32" cy="46" r="4.5" fill="#7BF1A8" stroke="#1A3B28" stroke-width="1.5" />
+      `,
+    )}
+
+    <!-- 11: Comignolo in terracotta del borgo -->
+    ${tile(
+      11,
+      `
+      <rect x="21" y="24" width="22" height="38" fill="#B38962" stroke="#3B2316" stroke-width="2.4" />
+      <line x1="21" y1="36" x2="43" y2="36" stroke="#593824" stroke-width="1.8" />
+      <line x1="21" y1="48" x2="43" y2="48" stroke="#593824" stroke-width="1.8" />
+      <!-- Cappuccio in terracotta -->
+      <polygon points="15,24 32,12 49,24" fill="url(#terracottaTile)" stroke="#42170A" stroke-width="2.4" stroke-linejoin="round" />
+      <rect x="27" y="22" width="10" height="5" fill="#3B2316" />
+      <!-- Sbuffo leggero caldo -->
+      <circle cx="34" cy="7" r="3.5" fill="#FFE6C2" opacity="0.4" />
+      `,
+    )}
+
+    <!-- 12: Ringhiera in ferro battuto / balaustra borgo -->
+    ${tile(
+      12,
+      `
+      <rect x="0" y="27" width="64" height="5" fill="#4A3A36" stroke="#1E1412" stroke-width="1.6" />
+      <rect x="0" y="27.5" width="64" height="1.5" fill="#9E7E6B" opacity="0.6" />
+      <rect x="0" y="56" width="64" height="6.5" fill="#8C6B4F" stroke="#332115" stroke-width="1.6" />
+      <rect x="7" y="32" width="3.8" height="24" fill="#3B2E2B" />
+      <rect x="21" y="32" width="3.8" height="24" fill="#3B2E2B" />
+      <rect x="39" y="32" width="3.8" height="24" fill="#3B2E2B" />
+      <rect x="53" y="32" width="3.8" height="24" fill="#3B2E2B" />
+      <circle cx="15" cy="44" r="5" fill="none" stroke="#4A3A36" stroke-width="2" />
+      <circle cx="32" cy="44" r="5" fill="none" stroke="#4A3A36" stroke-width="2" />
+      <circle cx="48" cy="44" r="5" fill="none" stroke="#4A3A36" stroke-width="2" />
+      `,
+    )}
+
+    <!-- 13: Finestra ad arco con persiane verde salvia chiuse -->
+    ${tile(
+      13,
+      `
+      ${tuscanStoneWall(13)}
+      <path d="M 13 53 L 13 23 A 19 17 0 0 1 51 23 L 51 53 Z" fill="#3D5940" stroke="#D1AE84" stroke-width="2.4" />
+      <line x1="32" y1="8" x2="32" y2="53" stroke="#213323" stroke-width="2.4" />
+      <line x1="16" y1="22" x2="48" y2="22" stroke="#2A402C" stroke-width="1.8" />
+      <line x1="16" y1="30" x2="48" y2="30" stroke="#2A402C" stroke-width="1.8" />
+      <line x1="16" y1="38" x2="48" y2="38" stroke="#2A402C" stroke-width="1.8" />
+      <line x1="16" y1="46" x2="48" y2="46" stroke="#2A402C" stroke-width="1.8" />
+      <rect x="10" y="51" width="44" height="6.5" rx="2" fill="#C7A37A" stroke="#422819" stroke-width="1.8" />
+      `,
+    )}
+
+    <!-- 14: Cartello narrativo in legno toscano -->
+    ${tile(
+      14,
+      `
+      <rect x="29" y="32" width="6.5" height="30" fill="#7D4924" stroke="#2E180A" stroke-width="2" />
+      <rect x="21" y="58" width="22" height="4.5" rx="2" fill="#6B5440" stroke="#2E180A" stroke-width="1.8" />
+      <rect x="6" y="10" width="52" height="27" rx="5" fill="url(#woodPlank)" stroke="#331A0B" stroke-width="2.8" />
+      <rect x="9" y="13" width="46" height="21" rx="3" fill="#FFF2D1" opacity="0.22" />
+      <rect x="14" y="18" width="36" height="3.6" rx="1.8" fill="#FFF3C4" />
+      <rect x="14" y="25.5" width="26" height="3.6" rx="1.8" fill="#FFD17A" opacity="0.9" />
+      `,
+    )}
+
+    <!-- 15: Lanterna Checkpoint calda in ferro battuto -->
+    ${tile(
+      15,
+      `
+      <circle cx="32" cy="21" r="24" fill="url(#tuscLanternGlow)" />
+      <rect x="29.5" y="29" width="5" height="33" fill="#3D2E29" stroke="#17100E" stroke-width="2" />
+      <rect x="20" y="56" width="24" height="6" rx="2" fill="#6E523D" stroke="#2B1A11" stroke-width="2" />
+      <!-- Corpo lanterna calda -->
+      <rect x="21" y="11" width="22" height="19" rx="4" fill="#FFF3B0" stroke="#2B180E" stroke-width="2.8" />
+      <rect x="24" y="13" width="16" height="15" rx="2" fill="url(#tuscWinWarm)" />
+      <ellipse cx="32" cy="20" rx="5.5" ry="6.2" fill="#FFFFFF" opacity="0.78" />
+      <polygon points="15,13 32,2.5 49,13" fill="#3D2E29" stroke="#17100E" stroke-width="2.4" stroke-linejoin="round" />
+      <circle cx="32" cy="2.5" r="2.2" fill="#D9A86C" />
+      `,
+    )}
+
+    <!-- 16: Angolo sinistro terreno toscano -->
+    ${tile(
+      16,
+      `
+      ${tuscanEarthBody(16)}
+      ${grassTop}
+      <!-- Pietre d'angolo a sinistra -->
+      <rect x="0" y="14" width="10" height="14" rx="3" fill="#B5916B" stroke="#452B1B" stroke-width="1.6" />
+      <rect x="0" y="29" width="12" height="15" rx="3" fill="#9E7956" stroke="#452B1B" stroke-width="1.6" />
+      <rect x="0" y="45" width="10" height="17" rx="3" fill="#B8936C" stroke="#452B1B" stroke-width="1.6" />
+      `,
+    )}
+
+    <!-- 17: Angolo destro terreno toscano -->
+    ${tile(
+      17,
+      `
+      ${tuscanEarthBody(17)}
+      ${grassTop}
+      <rect x="54" y="14" width="10" height="14" rx="3" fill="#B5916B" stroke="#452B1B" stroke-width="1.6" />
+      <rect x="52" y="29" width="12" height="15" rx="3" fill="#9E7956" stroke="#452B1B" stroke-width="1.6" />
+      <rect x="54" y="45" width="10" height="17" rx="3" fill="#B8936C" stroke="#452B1B" stroke-width="1.6" />
+      `,
+    )}
+
+    <!-- 18: Ponte in legno 3-slice LEFT -->
+    ${tile(
+      18,
+      `
+      <!-- Palo sinistro -->
+      <rect x="3" y="2" width="11" height="44" rx="3" fill="#7D4924" stroke="#2B1408" stroke-width="2.4" />
+      <rect x="5" y="4" width="3" height="38" fill="#BD804C" opacity="0.6" />
+      <!-- Tavole ponte -->
+      <rect x="10" y="10" width="54" height="24" fill="url(#woodPlank)" />
+      <line x1="10" y1="10" x2="64" y2="10" stroke="#2B1408" stroke-width="2.8" />
+      <line x1="10" y1="34" x2="64" y2="34" stroke="#2B1408" stroke-width="2.8" />
+      <rect x="12" y="12.5" width="52" height="3.8" fill="#EBB47A" opacity="0.58" />
+      <line x1="30" y1="10" x2="30" y2="34" stroke="#3D1F0D" stroke-width="2.2" />
+      <line x1="50" y1="10" x2="50" y2="34" stroke="#3D1F0D" stroke-width="2.2" />
+      <!-- Corda catenaria -->
+      <path d="M 14 7 Q 38 14 64 11" fill="none" stroke="#E0B67D" stroke-width="2.8" />
+      `,
+    )}
+
+    <!-- 19: Ponte in legno 3-slice MIDDLE -->
+    ${tile(
+      19,
+      `
+      <rect x="0" y="10" width="64" height="24" fill="url(#woodPlank)" />
+      <line x1="0" y1="10" x2="64" y2="10" stroke="#2B1408" stroke-width="2.8" />
+      <line x1="0" y1="34" x2="64" y2="34" stroke="#2B1408" stroke-width="2.8" />
+      <rect x="0" y="12.5" width="64" height="3.8" fill="#EBB47A" opacity="0.58" />
+      <line x1="16" y1="10" x2="16" y2="34" stroke="#3D1F0D" stroke-width="2.2" />
+      <line x1="36" y1="10" x2="36" y2="34" stroke="#3D1F0D" stroke-width="2.2" />
+      <line x1="54" y1="10" x2="54" y2="34" stroke="#3D1F0D" stroke-width="2.2" />
+      <rect x="0" y="34" width="64" height="7" fill="#5C3217" stroke="#2B1408" stroke-width="1.8" />
+      <circle cx="8" cy="20" r="1.8" fill="#3D1F0D" />
+      <circle cx="26" cy="20" r="1.8" fill="#3D1F0D" />
+      <circle cx="45" cy="20" r="1.8" fill="#3D1F0D" />
+      `,
+    )}
+
+    <!-- 20: Ponte in legno 3-slice RIGHT -->
+    ${tile(
+      20,
+      `
+      <rect x="0" y="10" width="54" height="24" fill="url(#woodPlank)" />
+      <line x1="0" y1="10" x2="54" y2="10" stroke="#2B1408" stroke-width="2.8" />
+      <line x1="0" y1="34" x2="54" y2="34" stroke="#2B1408" stroke-width="2.8" />
+      <rect x="0" y="12.5" width="52" height="3.8" fill="#EBB47A" opacity="0.58" />
+      <line x1="14" y1="10" x2="14" y2="34" stroke="#3D1F0D" stroke-width="2.2" />
+      <line x1="34" y1="10" x2="34" y2="34" stroke="#3D1F0D" stroke-width="2.2" />
+      <!-- Palo destro -->
+      <rect x="50" y="2" width="11" height="44" rx="3" fill="#7D4924" stroke="#2B1408" stroke-width="2.4" />
+      <rect x="52" y="4" width="3" height="38" fill="#BD804C" opacity="0.6" />
+      <path d="M 0 11 Q 26 14 50 7" fill="none" stroke="#E0B67D" stroke-width="2.8" />
+      `,
+    )}
+
+    <!-- 21: Tetto in terracotta / pedana borgo 3-slice LEFT -->
+    ${tile(
+      21,
+      `
+      <path d="M 64 31 L 10 31 Q 3 31 3 38 L 3 43 Q 3 47 10 47 L 64 47 Z" fill="#B58D65" stroke="#3D2212" stroke-width="2.4" />
+      <rect x="3" y="9" width="16" height="25" rx="6" fill="url(#terracottaTile)" stroke="#42170A" stroke-width="2.2" />
+      <rect x="18" y="9" width="16" height="25" rx="6" fill="url(#terracottaTile)" stroke="#42170A" stroke-width="2.2" />
+      <rect x="33" y="9" width="16" height="25" rx="6" fill="url(#terracottaTile)" stroke="#42170A" stroke-width="2.2" />
+      <rect x="48" y="9" width="16" height="25" rx="6" fill="url(#terracottaTile)" stroke="#42170A" stroke-width="2.2" />
+      <rect x="7" y="12" width="5.5" height="16" rx="2.5" fill="#FFC48C" opacity="0.48" />
+      <rect x="22" y="12" width="5.5" height="16" rx="2.5" fill="#FFC48C" opacity="0.48" />
+      <rect x="37" y="12" width="5.5" height="16" rx="2.5" fill="#FFC48C" opacity="0.48" />
+      <rect x="52" y="12" width="5.5" height="16" rx="2.5" fill="#FFC48C" opacity="0.48" />
+      `,
+    )}
+
+    <!-- 22: Tetto in terracotta / pedana borgo 3-slice MIDDLE -->
+    ${tile(
+      22,
+      `
+      <rect x="0" y="31" width="64" height="16" fill="#B58D65" />
+      <line x1="0" y1="47" x2="64" y2="47" stroke="#3D2212" stroke-width="2.4" />
+      <rect x="0" y="33.5" width="64" height="3" fill="#E3C39A" opacity="0.55" />
+      <rect x="0" y="9" width="16" height="25" rx="6" fill="url(#terracottaTile)" stroke="#42170A" stroke-width="2.2" />
+      <rect x="16" y="9" width="16" height="25" rx="6" fill="url(#terracottaTile)" stroke="#42170A" stroke-width="2.2" />
+      <rect x="32" y="9" width="16" height="25" rx="6" fill="url(#terracottaTile)" stroke="#42170A" stroke-width="2.2" />
+      <rect x="48" y="9" width="16" height="25" rx="6" fill="url(#terracottaTile)" stroke="#42170A" stroke-width="2.2" />
+      <rect x="4" y="12" width="5.5" height="16" rx="2.5" fill="#FFC48C" opacity="0.48" />
+      <rect x="20" y="12" width="5.5" height="16" rx="2.5" fill="#FFC48C" opacity="0.48" />
+      <rect x="36" y="12" width="5.5" height="16" rx="2.5" fill="#FFC48C" opacity="0.48" />
+      <rect x="52" y="12" width="5.5" height="16" rx="2.5" fill="#FFC48C" opacity="0.48" />
+      `,
+    )}
+
+    <!-- 23: Tetto in terracotta / pedana borgo 3-slice RIGHT -->
+    ${tile(
+      23,
+      `
+      <path d="M 0 31 L 54 31 Q 61 31 61 38 L 61 43 Q 61 47 54 47 L 0 47 Z" fill="#B58D65" stroke="#3D2212" stroke-width="2.4" />
+      <rect x="0" y="9" width="16" height="25" rx="6" fill="url(#terracottaTile)" stroke="#42170A" stroke-width="2.2" />
+      <rect x="15" y="9" width="16" height="25" rx="6" fill="url(#terracottaTile)" stroke="#42170A" stroke-width="2.2" />
+      <rect x="30" y="9" width="16" height="25" rx="6" fill="url(#terracottaTile)" stroke="#42170A" stroke-width="2.2" />
+      <rect x="45" y="9" width="16" height="25" rx="6" fill="url(#terracottaTile)" stroke="#42170A" stroke-width="2.2" />
+      <rect x="4" y="12" width="5.5" height="16" rx="2.5" fill="#FFC48C" opacity="0.48" />
+      <rect x="19" y="12" width="5.5" height="16" rx="2.5" fill="#FFC48C" opacity="0.48" />
+      <rect x="34" y="12" width="5.5" height="16" rx="2.5" fill="#FFC48C" opacity="0.48" />
+      <rect x="49" y="12" width="5.5" height="16" rx="2.5" fill="#FFC48C" opacity="0.48" />
+      `,
+    )}
+  </svg>`;
+
+  const outFile = OUT('worlds/world2_tiles.png');
+  const previewFile = PREVIEW('world2-tiles-preview.png');
+  await renderSvgToPng(svg, width, s, outFile, previewFile, '#69343e');
+  console.log(`Generated ${path.relative(ROOT, outFile)} (${width}x${s}, ${cols} tiles HD 64x64)`);
+}
+
+/**
+ * Meccaniche ambientali HD condivise su tutti i Mondi 1–8 (7 frame 64x64 = 448x64, RGBA 32-bit, LINEAR):
+ *  0: Trampolino elastico (idle)
+ *  1: Trampolino elastico (compresso / squash)
+ *  2: Piattaforma a crollo (solida ma chiaramente fessurata)
+ *  3: Piattaforma a crollo (tremante / in cedimento)
+ *  4: Interruttore a tempo P-Switch (pronto / non premuto)
+ *  5: Interruttore a tempo P-Switch (premuto / attivo)
+ *  6: Piattaforma temporanea P-Switch (energia dorata/ciano)
+ */
+export async function generateEnvironmentalMechanics() {
+  const s = TILE;
+  const frames = 7;
+  const width = s * frames;
+  const frame = (idx, content) => `<g transform="translate(${idx * s},0)">${content}</g>`;
+
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${s}" viewBox="0 0 ${width} ${s}">
+    <defs>
+      <linearGradient id="springPadTop" x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stop-color="#FF8DA1" />
+        <stop offset="35%" stop-color="#F2385A" />
+        <stop offset="100%" stop-color="#A61433" />
+      </linearGradient>
+      <linearGradient id="springMetal" x1="0%" y1="0%" x2="100%" y2="0%">
+        <stop offset="0%" stop-color="#9FA8C7" />
+        <stop offset="35%" stop-color="#FFFFFF" />
+        <stop offset="70%" stop-color="#D4DDF2" />
+        <stop offset="100%" stop-color="#6B7494" />
+      </linearGradient>
+      <linearGradient id="springBase" x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stop-color="#FFD970" />
+        <stop offset="55%" stop-color="#E39A24" />
+        <stop offset="100%" stop-color="#8C4E0B" />
+      </linearGradient>
+      <linearGradient id="crumbleSlab" x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stop-color="#D1A679" />
+        <stop offset="28%" stop-color="#A6764E" />
+        <stop offset="78%" stop-color="#784E32" />
+        <stop offset="100%" stop-color="#4A2D1B" />
+      </linearGradient>
+      <linearGradient id="crumbleShake" x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stop-color="#F2BF8A" />
+        <stop offset="35%" stop-color="#C97E49" />
+        <stop offset="80%" stop-color="#8C4927" />
+        <stop offset="100%" stop-color="#522414" />
+      </linearGradient>
+      <linearGradient id="pSwitchTop" x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stop-color="#8AE8FF" />
+        <stop offset="35%" stop-color="#28A6F5" />
+        <stop offset="100%" stop-color="#1456B8" />
+      </linearGradient>
+      <linearGradient id="pSwitchBase" x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stop-color="#E8EDF7" />
+        <stop offset="50%" stop-color="#AEB8D1" />
+        <stop offset="100%" stop-color="#616B8A" />
+      </linearGradient>
+      <linearGradient id="timedTile" x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stop-color="#B8FAFF" />
+        <stop offset="32%" stop-color="#45D9FF" />
+        <stop offset="85%" stop-color="#1E82D9" />
+        <stop offset="100%" stop-color="#124C99" />
+      </linearGradient>
+      <radialGradient id="switchHalo" cx="50%" cy="50%" r="50%">
+        <stop offset="0%" stop-color="#69E6FF" stop-opacity="0.45" />
+        <stop offset="100%" stop-color="#28A6F5" stop-opacity="0" />
+      </radialGradient>
+    </defs>
+
+    <!-- 0: Spring Pad (idle) -->
+    ${frame(
+      0,
+      `
+      <!-- Ground base plate -->
+      <rect x="7" y="52" width="50" height="10" rx="3.5" fill="url(#springBase)" stroke="#291507" stroke-width="2.6" />
+      <rect x="11" y="54" width="42" height="2.4" rx="1" fill="#FFF3B8" opacity="0.7" />
+      <!-- Metallic coil zig-zag -->
+      <path d="M 18 52 L 46 43 L 18 35 L 46 27 L 18 20" fill="none" stroke="#181C2E" stroke-width="8.5" stroke-linecap="round" stroke-linejoin="round" />
+      <path d="M 18 52 L 46 43 L 18 35 L 46 27 L 18 20" fill="none" stroke="url(#springMetal)" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" />
+      <!-- Top elastic cushion pad -->
+      <rect x="4" y="9" width="56" height="15" rx="6" fill="url(#springPadTop)" stroke="#2E0815" stroke-width="2.8" />
+      <rect x="9" y="12" width="46" height="3.8" rx="1.9" fill="#FFD1DC" opacity="0.78" />
+      <!-- Golden upward chevron badge -->
+      <polyline points="24,20 32,14 40,20" fill="none" stroke="#FFE680" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" />
+      `,
+    )}
+
+    <!-- 1: Spring Pad (compressed / squash) -->
+    ${frame(
+      1,
+      `
+      <rect x="5" y="52" width="54" height="10" rx="3.5" fill="url(#springBase)" stroke="#291507" stroke-width="2.6" />
+      <rect x="9" y="54" width="46" height="2.4" rx="1" fill="#FFF3B8" opacity="0.7" />
+      <!-- Compressed coil -->
+      <path d="M 14 52 L 50 47 L 14 42 L 50 37 L 14 33" fill="none" stroke="#181C2E" stroke-width="8.5" stroke-linecap="round" stroke-linejoin="round" />
+      <path d="M 14 52 L 50 47 L 14 42 L 50 37 L 14 33" fill="none" stroke="url(#springMetal)" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" />
+      <!-- Squashed cushion pad -->
+      <rect x="2" y="24" width="60" height="13" rx="5.5" fill="url(#springPadTop)" stroke="#2E0815" stroke-width="2.8" />
+      <rect x="7" y="26.5" width="50" height="3.5" rx="1.7" fill="#FFD1DC" opacity="0.82" />
+      <polyline points="24,33.5 32,28 40,33.5" fill="none" stroke="#FFF4B0" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" />
+      `,
+    )}
+
+    <!-- 2: Crumbling Platform (solid cracked ledge) -->
+    ${frame(
+      2,
+      `
+      <rect x="1" y="6" width="62" height="44" rx="6" fill="url(#crumbleSlab)" stroke="#26130A" stroke-width="2.8" />
+      <!-- Top dusty rim highlight -->
+      <rect x="4" y="9" width="56" height="6" rx="2.5" fill="#F2D1A6" opacity="0.65" />
+      <!-- Segmented stone/plank joints -->
+      <line x1="21" y1="8" x2="21" y2="48" stroke="#361B0E" stroke-width="2.4" />
+      <line x1="44" y1="8" x2="44" y2="48" stroke="#361B0E" stroke-width="2.4" />
+      <!-- Tell-tale jagged cracks -->
+      <path d="M 12 10 L 18 22 L 13 33 L 20 46" fill="none" stroke="#1E0D06" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" />
+      <path d="M 32 9 L 29 24 L 36 34 L 31 48" fill="none" stroke="#1E0D06" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" />
+      <path d="M 52 12 L 47 26 L 54 38 L 49 47" fill="none" stroke="#1E0D06" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" />
+      <!-- Subtle warm amber warning rim inside center crack -->
+      <path d="M 32 10 L 29 24 L 36 34 L 31 46" fill="none" stroke="#FFCF70" stroke-width="1.2" opacity="0.65" />
+      <!-- Hanging pebbles underneath -->
+      <polygon points="14,50 18,57 22,50" fill="#633D25" stroke="#26130A" stroke-width="1.6" />
+      <polygon points="42,50 47,58 51,50" fill="#633D25" stroke="#26130A" stroke-width="1.6" />
+      `,
+    )}
+
+    <!-- 3: Crumbling Platform (shaking / about to collapse) -->
+    ${frame(
+      3,
+      `
+      <rect x="2" y="7" width="60" height="43" rx="6" fill="url(#crumbleShake)" stroke="#2E0F06" stroke-width="2.8" />
+      <rect x="5" y="10" width="54" height="5" rx="2" fill="#FFE4B5" opacity="0.72" />
+      <!-- Widened fracturing fissures glowing warm orange -->
+      <path d="M 11 9 L 19 23 L 12 34 L 21 48" fill="none" stroke="#1E0A04" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" />
+      <path d="M 32 8 L 27 24 L 37 35 L 30 49" fill="none" stroke="#1E0A04" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" />
+      <path d="M 52 10 L 45 26 L 55 38 L 48 48" fill="none" stroke="#1E0A04" stroke-width="4.8" stroke-linecap="round" stroke-linejoin="round" />
+      <path d="M 11 9 L 19 23 L 12 34 L 21 48" fill="none" stroke="#FFD166" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+      <path d="M 32 8 L 27 24 L 37 35 L 30 49" fill="none" stroke="#FFF0A8" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" />
+      <path d="M 52 10 L 45 26 L 55 38 L 48 48" fill="none" stroke="#FFD166" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+      <!-- Falling pebble chips -->
+      <rect x="13" y="53" width="6" height="6" rx="1.5" fill="#9E623C" stroke="#26130A" stroke-width="1.4" />
+      <rect x="30" y="56" width="5" height="5" rx="1.2" fill="#C48352" stroke="#26130A" stroke-width="1.4" />
+      <rect x="46" y="52" width="6" height="6" rx="1.5" fill="#8C4E2B" stroke="#26130A" stroke-width="1.4" />
+      `,
+    )}
+
+    <!-- 4: Timed P-Switch (idle / ready) -->
+    ${frame(
+      4,
+      `
+      <circle cx="32" cy="30" r="28" fill="url(#switchHalo)" />
+      <!-- Pedestal base -->
+      <rect x="8" y="45" width="48" height="16" rx="4" fill="url(#pSwitchBase)" stroke="#14192E" stroke-width="2.8" />
+      <rect x="12" y="48" width="40" height="3" rx="1.5" fill="#FFFFFF" opacity="0.6" />
+      <!-- Raised glowing blue P-Switch plunger -->
+      <rect x="14" y="15" width="36" height="31" rx="7" fill="url(#pSwitchTop)" stroke="#0B224D" stroke-width="3" />
+      <rect x="18" y="18" width="28" height="5" rx="2.5" fill="#D9FAFF" opacity="0.82" />
+      <!-- Crisp "P" emblem -->
+      <path d="M 26 39 L 26 24 L 34 24 C 38.5 24 40 26.5 40 29.5 C 40 32.5 38.5 35 34 35 L 26 35"
+        fill="none" stroke="#FFF6B8" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
+      `,
+    )}
+
+    <!-- 5: Timed P-Switch (pressed / active) -->
+    ${frame(
+      5,
+      `
+      <circle cx="32" cy="44" r="24" fill="url(#switchHalo)" />
+      <!-- Pedestal base -->
+      <rect x="8" y="45" width="48" height="16" rx="4" fill="url(#pSwitchBase)" stroke="#14192E" stroke-width="2.8" />
+      <rect x="12" y="48" width="40" height="3" rx="1.5" fill="#FFFFFF" opacity="0.55" />
+      <!-- Depressed plunger cap -->
+      <rect x="14" y="34" width="36" height="13" rx="5" fill="url(#pSwitchTop)" stroke="#0B224D" stroke-width="2.8" />
+      <rect x="18" y="36.5" width="28" height="3.2" rx="1.5" fill="#E3FCFF" opacity="0.85" />
+      <!-- Active cyan indicator LED on pedestal -->
+      <circle cx="32" cy="54" r="3.8" fill="#59F5FF" stroke="#0B224D" stroke-width="1.5" />
+      `,
+    )}
+
+    <!-- 6: Timed Temporary Platform tile (P-Switch materialized block) -->
+    ${frame(
+      6,
+      `
+      <rect x="2" y="4" width="60" height="56" rx="9" fill="url(#timedTile)" stroke="#0B2B59" stroke-width="3" />
+      <rect x="7" y="9" width="50" height="46" rx="5.5" fill="none" stroke="#D9FCFF" stroke-width="2.2" stroke-dasharray="7 5" opacity="0.9" />
+      <rect x="9" y="10" width="46" height="6" rx="3" fill="#FFFFFF" opacity="0.62" />
+      <!-- Clock / star diamond center emblem -->
+      <polygon points="32,19 42,32 32,45 22,32" fill="#FFE680" stroke="#0B2B59" stroke-width="2" stroke-linejoin="round" />
+      <circle cx="32" cy="32" r="3.5" fill="#FFFFFF" />
+      `,
+    )}
+  </svg>`;
+
+  const outFile = OUT('objects/environmental_mechanics.png');
+  const previewFile = PREVIEW('environmental-mechanics-preview.png');
+  await renderSvgToPng(svg, width, s, outFile, previewFile, '#141f3d');
+  console.log(`Generated ${path.relative(ROOT, outFile)} (${width}x${s}, ${frames} frames HD 64x64)`);
+}
+
 export const WORLD_GENERATORS = {
   world1: generateWorld1Tiles,
+  world2: generateWorld2Tiles,
 };
+
+export { generateWorld2Enemies };
 
 async function main() {
   const target = process.argv[2];
   if (target && WORLD_GENERATORS[target]) {
     await WORLD_GENERATORS[target]();
+    if (ENEMY_SHEET_GENERATORS[target]) {
+      await ENEMY_SHEET_GENERATORS[target]();
+    }
     return;
   }
   for (const gen of Object.values(WORLD_GENERATORS)) {
     await gen();
   }
+  for (const enemyGen of Object.values(ENEMY_SHEET_GENERATORS)) {
+    await enemyGen();
+  }
   await generateHdCollectibles();
+  await generateEnvironmentalMechanics();
 }
 
 // Esegue solo se invocato direttamente da CLI

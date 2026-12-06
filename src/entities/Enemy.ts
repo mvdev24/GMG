@@ -6,6 +6,7 @@ import {
   type EnemyBehavior,
   type EnemyCollisionResult,
   type EnemyContext,
+  type GloriaPulseResult,
 } from './EnemyBehaviors';
 import type { Player } from './Player';
 import type { ProjectileSpawnConfig } from './Projectile';
@@ -13,20 +14,22 @@ import type { ProjectileSpawnConfig } from './Projectile';
 export class Enemy {
   public readonly sprite: Phaser.Physics.Arcade.Sprite;
   public readonly data: EnemySpawnData;
+  public readonly textureKey: string;
   public alive = true;
 
   private readonly scene: Phaser.Scene;
   private readonly behavior: EnemyBehavior;
 
-  constructor(scene: Phaser.Scene, data: EnemySpawnData) {
+  constructor(scene: Phaser.Scene, data: EnemySpawnData, textureKey = 'enemies') {
     this.scene = scene;
     this.data = data;
     this.behavior = createEnemyBehavior(data.kind);
+    this.textureKey = scene.textures.exists(textureKey) ? textureKey : 'enemies';
 
     this.sprite = scene.physics.add.sprite(
       data.x,
       data.y,
-      'enemies',
+      this.textureKey,
       this.behavior.initialFrame,
     );
     this.sprite.setScale(this.behavior.scale);
@@ -42,7 +45,7 @@ export class Enemy {
     }
 
     this.behavior.init?.(
-      this.makeContext(scene.time.now, 0, data.x - 100, data.y, () => undefined, () => undefined),
+      this.makeContext(scene.time.now, 0, 1, data.x - 100, data.y, () => undefined, () => undefined),
     );
   }
 
@@ -54,9 +57,27 @@ export class Enemy {
     return this.alive && Boolean(this.behavior.isShellSliding?.());
   }
 
+  reverseShellDirection(nowMs: number): boolean {
+    if (!this.alive || !this.behavior.reverseShellDirection) return false;
+    return this.behavior.reverseShellDirection(nowMs);
+  }
+
+  getFacing(): 1 | -1 {
+    return this.behavior.getFacing?.() ?? this.data.facing ?? -1;
+  }
+
+  isVulnerableState(nowMs: number): boolean {
+    return Boolean(this.behavior.isVulnerableState?.(nowMs));
+  }
+
   jam(nowMs: number, durationMs = 4500): boolean {
     if (!this.alive || !this.behavior.jam) return false;
     return this.behavior.jam(nowMs, durationMs);
+  }
+
+  handleGloriaPulse(nowMs: number, durationMs?: number): GloriaPulseResult | null {
+    if (!this.alive || !this.behavior.onGloriaPulse) return null;
+    return this.behavior.onGloriaPulse(nowMs, durationMs);
   }
 
   update(
@@ -66,9 +87,18 @@ export class Enemy {
     playerY: number,
     spawnProjectile: (config: ProjectileSpawnConfig) => void,
     onFloatingText: (x: number, y: number, label: string, color: string) => void,
+    timeScale = 1,
   ): void {
     if (!this.alive) return;
-    const ctx = this.makeContext(nowMs, dtSec, playerX, playerY, spawnProjectile, onFloatingText);
+    const ctx = this.makeContext(
+      nowMs,
+      dtSec,
+      timeScale,
+      playerX,
+      playerY,
+      spawnProjectile,
+      onFloatingText,
+    );
     this.behavior.update(ctx);
   }
 
@@ -83,12 +113,15 @@ export class Enemy {
     const enemyBody = this.body;
 
     // Mario-style stomp check: descending and feet near/above enemy upper half
+    const isEnemyAirborne = !(enemyBody.blocked.down || enemyBody.touching.down);
+    const stompMargin = isEnemyAirborne ? 22 : 16;
     const isStomp =
-      playerBody.velocity.y > 0 && playerBody.bottom <= enemyBody.center.y + 16;
+      playerBody.velocity.y > 0 && playerBody.bottom <= enemyBody.center.y + stompMargin;
 
     const ctx = this.makeContext(
       nowMs,
       0,
+      1,
       player.sprite.x,
       player.sprite.y,
       () => undefined,
@@ -97,15 +130,49 @@ export class Enemy {
     return this.behavior.onPlayerCollision(ctx, player, isStomp);
   }
 
-  defeatByShell(): boolean {
+  defeatByShell(
+    shellX: number,
+    nowMs: number,
+    onFloatingText: (x: number, y: number, label: string, color: string) => void,
+  ): 'defeated' | 'deflected' | 'ignored' {
+    if (!this.alive) return 'ignored';
+    if (this.behavior.onShellHit) {
+      const ctx = this.makeContext(
+        nowMs,
+        0,
+        1,
+        shellX,
+        this.sprite.y,
+        () => undefined,
+        onFloatingText,
+      );
+      const res = this.behavior.onShellHit(ctx, shellX);
+      if (res === 'deflected') {
+        return 'deflected';
+      }
+    }
+    this.defeat(true);
+    return 'defeated';
+  }
+
+  /**
+   * Abbattimento da power-up attivo (Flash Fotocamera / Stella Sprint): funziona su qualsiasi archetipo,
+   * inclusi `spiky` e `shield_guard`. Restituisce `true` se il nemico era ancora vivo.
+   */
+  defeatByPower(): boolean {
     if (!this.alive) return false;
     this.defeat(true);
     return true;
   }
 
+  destroy(): void {
+    this.behavior.destroy?.();
+  }
+
   private defeat(spinOut = false): void {
     if (!this.alive) return;
     this.alive = false;
+    this.behavior.destroy?.();
     this.body.setVelocity(0, 0);
     this.body.enable = false;
     audioSystem.playStomp();
@@ -134,6 +201,7 @@ export class Enemy {
   private makeContext(
     nowMs: number,
     dtSec: number,
+    timeScale: number,
     playerX: number,
     playerY: number,
     spawnProjectile: (config: ProjectileSpawnConfig) => void,
@@ -146,6 +214,7 @@ export class Enemy {
       data: this.data,
       nowMs,
       dtSec,
+      timeScale,
       playerX,
       playerY,
       spawnProjectile,

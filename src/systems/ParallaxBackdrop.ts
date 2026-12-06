@@ -9,6 +9,10 @@ import { ensureAtmosphereTextures, FX_TEXTURES } from '@/systems/AtmosphereSyste
  */
 export function buildParallaxBackdrop(scene: Phaser.Scene, levelDef: LevelDefinition): void {
   ensureAtmosphereTextures(scene);
+  if (levelDef.worldId === 2) {
+    buildWorld2TuscanyParallax(scene, levelDef);
+    return;
+  }
   buildWorld1NocturnalParallax(scene, levelDef);
 }
 
@@ -320,4 +324,310 @@ function buildWorld1NocturnalParallax(scene: Phaser.Scene, levelDef: LevelDefini
       ease: 'Sine.InOut',
     });
   }
+}
+
+/**
+ * Mondo 2: "The First Escape" (Toscana al tramonto dorato)
+ * Parallasse HD-2D a 5 strati allineata a RENDER_SCALE = 2:
+ *  1. Cielo multi-banda viola-prugna -> arancio -> oro caldo + sole al tramonto
+ *  2. Nubi lunghe pesca/dorate e fascia luminosa d'orizzonte
+ *  3. Colline toscane lontane con borghi/casali e campanili in silhouette
+ *  4. Colline intermedie terra di Siena/oliva con filari di cipressi e casali dalle finestre calde
+ *  5. Foschia dorata morbida e sbuffi caldi animati
+ */
+function buildWorld2TuscanyParallax(scene: Phaser.Scene, levelDef: LevelDefinition): void {
+  const maxScrollX = Math.max(0, levelDef.width - GAME_WIDTH);
+
+  // --- LAYER 1 (depth -30, sf 0): Cielo tramonto dorato multi-banda ---
+  const skyOff = computeParallaxOffset(0);
+  const sky = scene.add
+    .graphics()
+    .setPosition(skyOff.x, skyOff.y)
+    .setScrollFactor(0)
+    .setDepth(-30);
+
+  // Banda alta: viola tramonto -> corallo-arancio -> oro luminoso
+  const band1H = Math.round(GAME_HEIGHT * 0.34);
+  const band2H = Math.round(GAME_HEIGHT * 0.34);
+  const band3H = GAME_HEIGHT - band1H - band2H + 2;
+
+  sky.fillGradientStyle(
+    levelDef.skyColors.top,
+    levelDef.skyColors.top,
+    0x8a3d52,
+    0x8a3d52,
+    1,
+  );
+  sky.fillRect(0, 0, GAME_WIDTH, band1H);
+
+  sky.fillGradientStyle(0x8a3d52, 0x8a3d52, 0xd9733d, 0xd9733d, 1);
+  sky.fillRect(0, band1H, GAME_WIDTH, band2H);
+
+  sky.fillGradientStyle(
+    0xd9733d,
+    0xd9733d,
+    levelDef.skyColors.bottom,
+    levelDef.skyColors.bottom,
+    1,
+  );
+  sky.fillRect(0, band1H + band2H, GAME_WIDTH, band3H);
+
+  // --- LAYER 2 (depth -28, sf 0.05): Sole dorato al tramonto + nubi lunghe ---
+  const sunSf = 0.05;
+  const sunOff = computeParallaxOffset(sunSf);
+  const sunSpanW = Math.ceil(GAME_WIDTH + maxScrollX * sunSf + 180);
+
+  const sunX = 685;
+  const sunY = 178;
+
+  // Doppio alone morbido additivo del sole
+  scene.add
+    .image(sunOff.x + sunX, sunOff.y + sunY, FX_TEXTURES.GLOW_SOFT)
+    .setTint(0xffb852)
+    .setAlpha(0.45)
+    .setScale(3.4)
+    .setBlendMode(Phaser.BlendModes.ADD)
+    .setScrollFactor(sunSf)
+    .setDepth(-29);
+
+  scene.add
+    .image(sunOff.x + sunX, sunOff.y + sunY, FX_TEXTURES.GLOW_SOFT)
+    .setTint(0xfff1b8)
+    .setAlpha(0.38)
+    .setScale(1.7)
+    .setBlendMode(Phaser.BlendModes.ADD)
+    .setScrollFactor(sunSf)
+    .setDepth(-29);
+
+  const skyDetails = scene.add
+    .graphics()
+    .setPosition(sunOff.x, sunOff.y)
+    .setScrollFactor(sunSf)
+    .setDepth(-28);
+
+  // Disco solare caldo
+  skyDetails.fillStyle(0xffde82, 0.34);
+  skyDetails.fillCircle(sunX, sunY, 58);
+  skyDetails.fillStyle(0xfff3c4, 0.96);
+  skyDetails.fillCircle(sunX, sunY, 39);
+
+  // Prime stelle tenui nella parte alta viola del cielo
+  for (let i = 0; i < 36; i++) {
+    const sx = (i * 211 + 43) % sunSpanW;
+    const sy = (i * 53 + 14) % 125;
+    skyDetails.fillStyle(0xfff0cc, i % 3 === 0 ? 0.55 : 0.32);
+    skyDetails.fillRect(sx, sy, 2, 2);
+  }
+
+  // Nubi lunghe del tramonto tinte di pesca/oro
+  for (let cx = 40; cx < sunSpanW; cx += 210) {
+    const cy = 78 + ((cx * 7) % 105);
+    const cw = 110 + ((cx * 3) % 80);
+    skyDetails.fillStyle(0xff9e66, 0.28);
+    skyDetails.fillRoundedRect(cx, cy, cw, 16, 8);
+    skyDetails.fillStyle(0xffdf99, 0.34);
+    skyDetails.fillRoundedRect(cx + 16, cy + 5, cw * 0.72, 9, 4.5);
+  }
+
+  // --- LAYER 3 (depth -24, sf 0.16): Colline toscane lontane + borghi/casali sulla cresta ---
+  const farSf = 0.16;
+  const farOff = computeParallaxOffset(farSf);
+  const farSpanW = Math.ceil(GAME_WIDTH + maxScrollX * farSf + 260);
+
+  const farHills = scene.add
+    .graphics()
+    .setPosition(farOff.x, farOff.y)
+    .setScrollFactor(farSf)
+    .setDepth(-24);
+
+  const sampleFarHillY = (x: number): number =>
+    GAME_HEIGHT -
+    185 +
+    Math.sin(x * 0.0042) * 44 +
+    Math.cos(x * 0.0085 + 1.1) * 18;
+
+  // Catena collinare lontana in malva-tramonto
+  farHills.fillStyle(0x6b3a4f, 0.95);
+  farHills.beginPath();
+  farHills.moveTo(-20, GAME_HEIGHT + 160);
+  for (let x = -20; x <= farSpanW; x += 24) {
+    farHills.lineTo(x, sampleFarHillY(x));
+  }
+  farHills.lineTo(farSpanW, GAME_HEIGHT + 160);
+  farHills.closePath();
+  farHills.fillPath();
+
+  // Casali e campanili lontani sulle sommità
+  for (let vx = 140; vx < farSpanW - 80; vx += 310) {
+    const vy = sampleFarHillY(vx);
+    // Piccolo borgo / casale
+    farHills.fillStyle(0x522a3e, 0.98);
+    farHills.fillRect(vx - 18, vy - 18, 36, 22);
+    farHills.fillTriangle(vx - 21, vy - 18, vx, vy - 29, vx + 21, vy - 18);
+    // Torretta / campanile sul borgo alternato
+    if (Math.floor(vx / 310) % 2 === 0) {
+      farHills.fillRect(vx + 18, vy - 34, 10, 38);
+      farHills.fillTriangle(vx + 16, vy - 34, vx + 23, vy - 44, vx + 30, vy - 34);
+    }
+    // Finestrella calda minuscola
+    farHills.fillStyle(0xffd275, 0.6);
+    farHills.fillRect(vx - 6, vy - 12, 4, 5);
+    farHills.fillRect(vx + 4, vy - 12, 4, 5);
+
+    // Coppia di cipressi lontani accanto al casale
+    drawCypressSilhouette(farHills, vx - 30, vy + 2, 26, 7, 0x452236);
+    drawCypressSilhouette(farHills, vx - 40, vy + 4, 22, 6, 0x452236);
+  }
+
+  // Fascia di foschia dorata tra colline lontane e intermedie
+  const mistMidSf = 0.24;
+  const mistMidOff = computeParallaxOffset(mistMidSf);
+  const mistMidW = Math.ceil(GAME_WIDTH + maxScrollX * mistMidSf + 260);
+  const mistGfx = scene.add
+    .graphics()
+    .setPosition(mistMidOff.x, mistMidOff.y)
+    .setScrollFactor(mistMidSf)
+    .setDepth(-21);
+  mistGfx.fillGradientStyle(0xffbc6e, 0xffbc6e, 0xd46d3d, 0xd46d3d, 0, 0, 0.36, 0.36);
+  mistGfx.fillRect(0, GAME_HEIGHT - 255, mistMidW, 380);
+
+  // --- LAYER 4 (depth -18, sf 0.38): Colline intermedie + filari di cipressi + casali toscani ---
+  const midSf = 0.38;
+  const midOff = computeParallaxOffset(midSf);
+  const midSpanW = Math.ceil(GAME_WIDTH + maxScrollX * midSf + 320);
+
+  const midHills = scene.add
+    .graphics()
+    .setPosition(midOff.x, midOff.y)
+    .setScrollFactor(midSf)
+    .setDepth(-18);
+
+  const sampleMidHillY = (x: number): number =>
+    GAME_HEIGHT -
+    108 +
+    Math.sin(x * 0.0054 + 0.8) * 38 +
+    Math.cos(x * 0.011) * 16;
+
+  // Collina intermedia (oliva-bronzo al tramonto)
+  midHills.fillStyle(0x523934, 0.98);
+  midHills.beginPath();
+  midHills.moveTo(-20, GAME_HEIGHT + 180);
+  for (let x = -20; x <= midSpanW; x += 22) {
+    midHills.lineTo(x, sampleMidHillY(x));
+  }
+  midHills.lineTo(midSpanW, GAME_HEIGHT + 180);
+  midHills.closePath();
+  midHills.fillPath();
+
+  // Sottile cresta illuminata dal sole radente
+  midHills.lineStyle(2.5, 0xe89b52, 0.52);
+  midHills.beginPath();
+  for (let x = -20; x <= midSpanW; x += 22) {
+    const hy = sampleMidHillY(x);
+    if (x === -20) midHills.moveTo(x, hy);
+    else midHills.lineTo(x, hy);
+  }
+  midHills.strokePath();
+
+  // Filari di cipressi e casali toscani in silhouette sul piano intermedio
+  for (let hx = 70; hx < midSpanW - 60; hx += 250) {
+    const hash = Math.abs(hx * 11 + 19);
+    const hy = sampleMidHillY(hx);
+
+    if (hash % 2 === 0) {
+      // Casale toscano con tetto in terracotta e finestre calde
+      const cw = 66;
+      const ch = 36;
+      midHills.fillStyle(0x472d2b, 1);
+      midHills.fillRect(hx - cw / 2, hy - ch + 8, cw, ch + 12);
+      // Tetto a due falde terracotta
+      midHills.fillStyle(0x8c3b28, 1);
+      midHills.fillTriangle(
+        hx - cw / 2 - 6,
+        hy - ch + 10,
+        hx,
+        hy - ch - 8,
+        hx + cw / 2 + 6,
+        hy - ch + 10,
+      );
+      // Luce dorata sulle finestre del casale
+      midHills.fillStyle(0xffd26e, 0.85);
+      midHills.fillRect(hx - 18, hy - 14, 9, 11);
+      midHills.fillRect(hx + 9, hy - 14, 9, 11);
+      midHills.fillStyle(0xffb84d, 0.18);
+      midHills.fillRect(hx - 21, hy - 17, 15, 17);
+      midHills.fillRect(hx + 6, hy - 17, 15, 17);
+
+      // Cipressi attorno al casale
+      drawCypressSilhouette(midHills, hx - 46, hy + 8, 52, 13, 0x262126);
+      drawCypressSilhouette(midHills, hx + 48, hy + 10, 44, 11, 0x262126);
+    } else {
+      // Viale di 3-4 cipressi toscani iconici in silhouette
+      for (let c = 0; c < 4; c++) {
+        const cx = hx + c * 24;
+        const cy = sampleMidHillY(cx);
+        const h = 44 + ((c + hash) % 3) * 11;
+        drawCypressSilhouette(midHills, cx, cy + 8, h, 12, 0x292129);
+      }
+    }
+  }
+
+  // --- LAYER 5 (depth -14, sf 0.56): Foschia dorata bassa + sbuffi caldi fluttuanti ---
+  const nearMistSf = 0.56;
+  const nearMistOff = computeParallaxOffset(nearMistSf);
+  const nearMistW = Math.ceil(GAME_WIDTH + maxScrollX * nearMistSf + 300);
+
+  const lowMist = scene.add
+    .graphics()
+    .setPosition(nearMistOff.x, nearMistOff.y)
+    .setScrollFactor(nearMistSf)
+    .setDepth(-14);
+  lowMist.fillGradientStyle(0xffbe6b, 0xffbe6b, 0x6e3528, 0x6e3528, 0, 0, 0.28, 0.28);
+  lowMist.fillRect(0, GAME_HEIGHT - 155, nearMistW, 300);
+
+  const wispSpacing = 430;
+  for (let wx = 110; wx < nearMistW; wx += wispSpacing) {
+    const wy = GAME_HEIGHT - 64 + ((wx * 7) % 85);
+    const wisp = scene.add
+      .image(nearMistOff.x + wx, nearMistOff.y + wy, FX_TEXTURES.MIST_WISP)
+      .setTint(0xffb866)
+      .setAlpha(0.18)
+      .setScale(1.6 + ((wx / wispSpacing) % 2) * 0.45, 1.1)
+      .setBlendMode(Phaser.BlendModes.ADD)
+      .setScrollFactor(nearMistSf)
+      .setDepth(-13);
+    scene.tweens.add({
+      targets: wisp,
+      x: wisp.x + 44,
+      alpha: 0.08,
+      duration: 5400 + (wx % 1800),
+      yoyo: true,
+      repeat: -1,
+      ease: 'Sine.InOut',
+    });
+  }
+}
+
+function drawCypressSilhouette(
+  gfx: Phaser.GameObjects.Graphics,
+  x: number,
+  baseY: number,
+  height: number,
+  width: number,
+  color: number,
+): void {
+  // Tronco
+  gfx.fillStyle(0x21151a, 1);
+  gfx.fillRect(x - 1.6, baseY - 10, 3.2, 12);
+  // Chioma affusolata da cipresso toscano
+  gfx.fillStyle(color, 0.98);
+  gfx.fillEllipse(x, baseY - height * 0.48, width, height * 0.78);
+  gfx.fillTriangle(
+    x - width * 0.42,
+    baseY - height * 0.56,
+    x,
+    baseY - height,
+    x + width * 0.42,
+    baseY - height * 0.56,
+  );
 }

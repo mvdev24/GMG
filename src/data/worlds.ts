@@ -8,6 +8,7 @@ export const WORLDS: WorldDefinition[] = [
     italianSubtitle: 'Covid, messaggi, streaming e i primi incontri',
     themeSummary:
       'Tetti notturni illuminati dalle finestre, chat sospese nel vuoto e serate in streaming a distanza.',
+    enemyTheme: 'lockdown_tech',
     palette: {
       skyTop: '#0d0b1e',
       skyBottom: '#261e47',
@@ -46,6 +47,7 @@ export const WORLDS: WorldDefinition[] = [
     name: 'The First Escape',
     italianSubtitle: 'Primo weekend insieme in Toscana',
     themeSummary: 'Colline dorate, cipressi al tramonto e borghi di pietra.',
+    enemyTheme: 'tuscany_borgo',
     palette: {
       skyTop: '#2d1c36',
       skyBottom: '#d97b43',
@@ -59,8 +61,22 @@ export const WORLDS: WorldDefinition[] = [
         id: 'world2_level1',
         code: '2-1',
         name: 'Tuscan Hills',
-        subtitle: 'Tra colline e strade di campagna (in arrivo)',
-        implemented: false,
+        subtitle: 'Colline dorate, ponti in legno e Doppio Salto di Matteo',
+        implemented: true,
+      },
+      {
+        id: 'world2_level2',
+        code: '2-2',
+        name: 'Sunset Borgo',
+        subtitle: 'Tetti in terracotta, passaggi segreti e Mappa Tattica di Gloria',
+        implemented: true,
+      },
+      {
+        id: 'world2_level3',
+        code: '2-3',
+        name: 'Cypress Ridge & Boss',
+        subtitle: 'Crinale dei cipressi e sfida contro la Sentinella del Borgo',
+        implemented: true,
       },
     ],
   },

@@ -1,4 +1,4 @@
-import type { CharacterId, DialogueLine } from '@/data/types';
+import type { AbilityId, CharacterId, DialogueLine } from '@/data/types';
 
 export interface HudStatePayload {
   characterId: CharacterId;
@@ -10,6 +10,46 @@ export interface HudStatePayload {
   souvenirsTotal: number;
   levelTitle: string;
   abilityHint: string;
+  unlockedAbilities?: AbilityId[];
+  /** Modalità Relax attiva (5 cuori, burroni indolori). */
+  relaxMode?: boolean;
+}
+
+export interface AbilityStatusPayload {
+  active: boolean;
+  label: string;
+  remainingMs: number;
+  totalMs: number;
+  accentHex: number;
+}
+
+export interface AbilityToastPayload {
+  title: string;
+  description: string;
+  accentHex: number;
+}
+
+export interface TimerStatusPayload {
+  active: boolean;
+  label: string;
+  remainingMs: number;
+  totalMs: number;
+  warning: boolean;
+}
+
+export interface PowerUpStatusPayload {
+  cameraFlash: {
+    active: boolean;
+    remainingMs: number;
+    totalMs: number;
+    shotsRemaining: number;
+    maxShots: number;
+  };
+  starSprint: {
+    active: boolean;
+    remainingMs: number;
+    totalMs: number;
+  };
 }
 
 export interface TouchInputPayload {
@@ -35,6 +75,11 @@ export interface BossHudPayload {
 export type GameEvents = {
   'hud:update': HudStatePayload;
   'boss:update': BossHudPayload;
+  'ability:status': AbilityStatusPayload;
+  'ability:toast': AbilityToastPayload;
+  'timer:status': TimerStatusPayload;
+  'powerup:status': PowerUpStatusPayload;
+  'relax:changed': { relaxMode: boolean };
   'ui:ready': undefined;
   'dialogue:show': { lines: DialogueLine[]; autoCloseMs?: number };
   'dialogue:hide': undefined;

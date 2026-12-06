@@ -239,26 +239,29 @@ export class AtmosphereSystem {
   }
 
   /**
-   * Pulviscolo notturno leggero nell'aria (max ~22 particelle attive simultaneamente, ancorate alla vista).
+   * Pulviscolo atmosferico leggero nell'aria, tematizzato per mondo (max ~24 particelle attive).
    */
-  startNocturnalMotes(): void {
+  startAmbientMotes(worldId: number): void {
     if (this.moteEmitter) return;
     const offsetX = (GAME_WIDTH * (RENDER_SCALE - 1)) / 2;
     const offsetY = (GAME_HEIGHT * (RENDER_SCALE - 1)) / 2;
 
+    const isTuscany = worldId === 2;
     const emitZone = new Phaser.Geom.Rectangle(0, 20, GAME_WIDTH, GAME_HEIGHT - 30);
     this.moteEmitter = this.scene.add
       .particles(offsetX, offsetY, FX_TEXTURES.MOTE, {
         emitZone: { type: 'random', source: emitZone } as Phaser.Types.GameObjects.Particles.EmitZoneData,
-        frequency: 240,
+        frequency: isTuscany ? 200 : 240,
         quantity: 1,
-        maxParticles: 24,
+        maxParticles: isTuscany ? 26 : 24,
         lifespan: { min: 4200, max: 6800 },
-        speedX: { min: -12, max: 14 },
-        speedY: { min: -14, max: -4 },
-        scale: { start: 0.25, end: 0.52 },
-        alpha: [0, 0.38, 0.3, 0],
-        tint: [0xffe599, 0x8ce8ff, 0xd9c7ff, 0xff9ce8],
+        speedX: isTuscany ? { min: -18, max: 10 } : { min: -12, max: 14 },
+        speedY: isTuscany ? { min: -10, max: 6 } : { min: -14, max: -4 },
+        scale: isTuscany ? { start: 0.28, end: 0.56 } : { start: 0.25, end: 0.52 },
+        alpha: isTuscany ? [0, 0.46, 0.34, 0] : [0, 0.38, 0.3, 0],
+        tint: isTuscany
+          ? [0xfff2b2, 0xffd166, 0xffad52, 0xffcf87]
+          : [0xffe599, 0x8ce8ff, 0xd9c7ff, 0xff9ce8],
         blendMode: 'ADD',
       })
       .setScrollFactor(0)
@@ -268,6 +271,39 @@ export class AtmosphereSystem {
     this.moteEmitter.fastForward(3000, 120);
   }
 
+  /**
+   * Wrapper retrocompatibile per il pulviscolo notturno del Mondo 1.
+   */
+  startNocturnalMotes(): void {
+    this.startAmbientMotes(1);
+  }
+
+  emitWindDoubleJump(x: number, y: number): void {
+    this.dustEmitter.setConfig({
+      emitting: false,
+      lifespan: { min: 220, max: 380 },
+      speedX: { min: -85, max: 85 },
+      speedY: { min: 10, max: 52 },
+      gravityY: -20,
+      scale: { start: 0.62, end: 0.08 },
+      alpha: { start: 0.8, end: 0 },
+      tint: [0xe6fffc, 0x8bf5ec, 0xffffff],
+    });
+    this.dustEmitter.explode(8, x, y);
+
+    this.sparkEmitter.setConfig({
+      emitting: false,
+      lifespan: { min: 200, max: 360 },
+      speed: { min: 40, max: 120 },
+      angle: { min: 15, max: 165 },
+      scale: { start: 0.55, end: 0 },
+      alpha: { start: 0.9, end: 0 },
+      tint: [0x7bf1e8, 0xffffff, 0xffe89e],
+      blendMode: 'ADD',
+    });
+    this.sparkEmitter.explode(6, x, y);
+  }
+
   emitFootstepDust(x: number, y: number, moveDirX: number): void {
     const backDir = moveDirX >= 0 ? -1 : 1;
     this.dustEmitter.setConfig({
@@ -275,6 +311,7 @@ export class AtmosphereSystem {
       lifespan: { min: 170, max: 280 },
       speedX: { min: backDir * 14, max: backDir * 44 },
       speedY: { min: -28, max: -8 },
+      gravityY: -35,
       scale: { start: 0.36, end: 0.06 },
       alpha: { start: 0.5, end: 0 },
       tint: [0xd9d4f2, 0xb8b2db],
@@ -289,6 +326,7 @@ export class AtmosphereSystem {
       lifespan: { min: 220, max: 360 },
       speedX: { min: -spread, max: spread },
       speedY: { min: -42 * strength, max: -8 },
+      gravityY: -35,
       scale: { start: 0.56 * Math.min(1.25, strength), end: 0.08 },
       alpha: { start: 0.72, end: 0 },
       tint: [0xede8ff, 0xc7bfe8, 0xa89ed4],
@@ -360,6 +398,131 @@ export class AtmosphereSystem {
       blendMode: 'ADD',
     });
     this.sparkEmitter.explode(count, x, y);
+  }
+
+  emitSpringLaunch(x: number, y: number): void {
+    this.dustEmitter.setConfig({
+      emitting: false,
+      lifespan: { min: 220, max: 380 },
+      speedX: { min: -75, max: 75 },
+      speedY: { min: -145, max: -40 },
+      gravityY: -20,
+      scale: { start: 0.58, end: 0.08 },
+      alpha: { start: 0.78, end: 0 },
+      tint: [0xfff4b8, 0xffb3c9, 0xffffff],
+    });
+    this.dustEmitter.explode(7, x, y);
+
+    this.sparkEmitter.setConfig({
+      emitting: false,
+      lifespan: { min: 220, max: 420 },
+      speed: { min: 70, max: 195 },
+      angle: { min: 215, max: 325 },
+      scale: { start: 0.72, end: 0 },
+      alpha: { start: 1, end: 0 },
+      tint: [0xffd166, 0xff5c8a, 0xffffff],
+      blendMode: 'ADD',
+    });
+    this.sparkEmitter.explode(10, x, y - 4);
+  }
+
+  emitCrumbleDebris(x: number, y: number, width: number): void {
+    const count = Math.max(6, Math.min(18, Math.round(width / 16)));
+    this.dustEmitter.setConfig({
+      emitting: false,
+      lifespan: { min: 280, max: 520 },
+      speedX: { min: -48, max: 48 },
+      speedY: { min: 20, max: 145 },
+      gravityY: 420,
+      scale: { start: 0.62, end: 0.12 },
+      alpha: { start: 0.85, end: 0 },
+      tint: [0xd9a875, 0xa66f46, 0x7a4e32],
+    });
+    for (let i = 0; i < count; i++) {
+      const px = x - width / 2 + ((i + 0.5) / count) * width;
+      this.dustEmitter.explode(1, px, y);
+    }
+  }
+
+  emitComboBurst(x: number, y: number, step: number): void {
+    const count = Math.min(20, 8 + step * 3);
+    this.sparkEmitter.setConfig({
+      emitting: false,
+      lifespan: { min: 240, max: 480 },
+      speed: { min: 70, max: 180 + step * 18 },
+      angle: { min: 0, max: 360 },
+      scale: { start: 0.78, end: 0 },
+      alpha: { start: 1, end: 0 },
+      tint: step >= 4 ? [0xfff6b8, 0xffd147, 0xff6b94, 0x7bf1e8] : [0xfff6b8, 0xffd147, 0xff9f43],
+      blendMode: 'ADD',
+    });
+    this.sparkEmitter.explode(count, x, y);
+  }
+
+  /** Lampo morbido Polaroid per la posa `matteo_photo` (Souvenir o scatto fotocamera). */
+  emitPolaroidFlash(x: number, y: number): void {
+    const glow = this.addSoftGlow(x, y - 6, 48, 0xfff8dc, 0.78, 27);
+    this.scene.tweens.add({
+      targets: glow,
+      scale: glow.scale * 2.15,
+      alpha: 0,
+      duration: 240,
+      ease: 'Quad.Out',
+      onComplete: () => glow.destroy(),
+    });
+    this.sparkEmitter.setConfig({
+      emitting: false,
+      lifespan: { min: 180, max: 340 },
+      speed: { min: 45, max: 120 },
+      angle: { min: 0, max: 360 },
+      scale: { start: 0.65, end: 0 },
+      alpha: { start: 1, end: 0 },
+      tint: [0xffffff, 0xfff3b0, 0x7bf1e8],
+      blendMode: 'ADD',
+    });
+    this.sparkEmitter.explode(8, x, y - 6);
+  }
+
+  /** Fascio orizzontale del power-up Flash Fotocamera davanti al personaggio. */
+  emitCameraFlashBeam(x: number, y: number, facing: 1 | -1, rangeX: number, halfHeight: number): void {
+    this.emitPolaroidFlash(x + facing * 14, y);
+    const startX = x + facing * 12;
+    const endX = startX + facing * rangeX;
+    const beam = this.scene.add.graphics().setDepth(26);
+    beam.fillStyle(0xfffbe0, 0.72);
+    beam.fillPoints(
+      [
+        new Phaser.Geom.Point(startX, y - 14),
+        new Phaser.Geom.Point(endX, y - halfHeight),
+        new Phaser.Geom.Point(endX, y + halfHeight),
+        new Phaser.Geom.Point(startX, y + 14),
+      ],
+      true,
+    );
+    beam.lineStyle(3, 0xffffff, 0.95);
+    beam.lineBetween(startX, y - 14, endX, y - halfHeight);
+    beam.lineBetween(startX, y + 14, endX, y + halfHeight);
+    beam.setBlendMode(Phaser.BlendModes.ADD);
+
+    this.scene.tweens.add({
+      targets: beam,
+      alpha: 0,
+      duration: 240,
+      ease: 'Quad.Out',
+      onComplete: () => beam.destroy(),
+    });
+
+    this.sparkEmitter.setConfig({
+      emitting: false,
+      lifespan: { min: 180, max: 340 },
+      speed: { min: 110, max: 260 },
+      angle: facing === 1 ? { min: -24, max: 24 } : { min: 156, max: 204 },
+      scale: { start: 0.72, end: 0 },
+      alpha: { start: 1, end: 0 },
+      tint: [0xffffff, 0xfff3b0, 0xffd166],
+      blendMode: 'ADD',
+    });
+    this.sparkEmitter.explode(14, startX, y);
   }
 
   destroy(): void {

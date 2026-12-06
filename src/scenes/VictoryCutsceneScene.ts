@@ -1,9 +1,11 @@
 import Phaser from 'phaser';
 import { GAME_HEIGHT, GAME_WIDTH, SCENES, setupHdCamera, uiTextStyle } from '@/core/Constants';
+import { getNewlyUnlockedAbilitiesForWorld } from '@/data/abilities';
 import { WORLD1_LEVEL1 } from '@/data/levels/world1_level1';
 import type { DialogueLine, LevelDefinition } from '@/data/types';
 import { getNextLevelInWorld, getWorldById } from '@/data/worlds';
-import { audioSystem } from '@/systems/AudioSystem';
+import { audioSystem, resolveWorldMusicTrack } from '@/systems/AudioSystem';
+import { computeLevelMedals } from '@/systems/LevelMedals';
 
 interface VictorySceneData {
   level?: LevelDefinition;
@@ -197,28 +199,43 @@ export class VictoryCutsceneScene extends Phaser.Scene {
   }
 
   private createSummaryCard(): void {
-    const container = this.add.container(GAME_WIDTH / 2, 412).setVisible(false);
+    const container = this.add.container(GAME_WIDTH / 2, 408).setVisible(false);
     const card = this.add
-      .rectangle(0, 0, 740, 206, 0x15122b, 0.96)
+      .rectangle(0, 0, 760, 232, 0x15122b, 0.96)
       .setStrokeStyle(2, 0xffd166);
 
     const mins = Math.floor(this.elapsedSeconds / 60);
     const secs = String(this.elapsedSeconds % 60).padStart(2, '0');
     const nextLevel = getNextLevelInWorld(this.levelDef.id);
     const nextWorld = getWorldById(this.levelDef.worldId + 1);
+    const newWorldAbilities = nextWorld ? getNewlyUnlockedAbilitiesForWorld(nextWorld.id) : [];
+
+    const medals = computeLevelMedals({
+      completed: true,
+      coins: this.coins,
+      totalCoins: this.totalCoins,
+      souvenirsCollected: this.souvenirs.length,
+      totalSouvenirs: this.totalSouvenirs,
+    });
 
     const unlockMessage =
       nextLevel && nextLevel.implemented
         ? `Livello ${nextLevel.code} ("${nextLevel.name}") sbloccato sulla Mappa!`
-        : nextWorld
-          ? `Mondo ${nextWorld.id} ("${nextWorld.name} · ${nextWorld.italianSubtitle}") sbloccato sulla Mappa!`
-          : 'Capitolo completato!';
+        : nextLevel && !nextLevel.implemented
+          ? `Prossima tappa: ${nextLevel.code} ("${nextLevel.name}") in arrivo!`
+          : nextWorld
+            ? newWorldAbilities.length > 0
+              ? `Mondo ${nextWorld.id} ("${nextWorld.name}") + Abilità ${newWorldAbilities.map((a) => a.name).join(' & ')} sbloccati!`
+              : `Mondo ${nextWorld.id} ("${nextWorld.name} · ${nextWorld.italianSubtitle}") sbloccato sulla Mappa!`
+            : 'Capitolo completato!';
 
     const title = this.add
       .text(
         0,
-        -76,
-        nextLevel ? 'LIVELLO COMPLETATO · SALVATAGGIO EFFETTUATO' : 'CAPITOLO COMPLETATO · SALVATAGGIO EFFETTUATO',
+        -94,
+        nextLevel
+          ? `LIVELLO COMPLETATO · MEDAGLIE ${medals.earnedCount}/3`
+          : `CAPITOLO COMPLETATO · MEDAGLIE ${medals.earnedCount}/3`,
         uiTextStyle({
           fontSize: '16px',
           color: '#ffd166',
@@ -227,21 +244,67 @@ export class VictoryCutsceneScene extends Phaser.Scene {
       )
       .setOrigin(0.5);
 
+    // 3 Medaglie di Livello (★ Completato, ◈ Tutti i Souvenir, ● ≥80% Monete)
+    const medalSpecs = [
+      {
+        x: -222,
+        symbol: '★',
+        label: 'Completato',
+        earned: medals.completed,
+        accentHex: 0xffd166,
+        color: '#ffd166',
+      },
+      {
+        x: 0,
+        symbol: '◈',
+        label: 'Tutti i Souvenir',
+        earned: medals.allSouvenirs,
+        accentHex: 0x49e2ff,
+        color: '#49e2ff',
+      },
+      {
+        x: 222,
+        symbol: '●',
+        label: '≥80% Monete',
+        earned: medals.highCoins,
+        accentHex: 0xffb84d,
+        color: '#ffb84d',
+      },
+    ];
+    const medalBadges: Phaser.GameObjects.GameObject[] = [];
+    for (const m of medalSpecs) {
+      const pill = this.add
+        .rectangle(m.x, -58, 206, 28, m.earned ? 0x242048 : 0x16142a, 0.96)
+        .setStrokeStyle(1.5, m.earned ? m.accentHex : 0x3b3859);
+      const txt = this.add
+        .text(
+          m.x,
+          -58,
+          `${m.symbol} ${m.label}`,
+          uiTextStyle({
+            fontSize: '12px',
+            color: m.earned ? m.color : '#69668c',
+            fontStyle: 'bold',
+          }),
+        )
+        .setOrigin(0.5);
+      medalBadges.push(pill, txt);
+    }
+
+    const coinPct = Math.round(medals.coinRatio * 100);
     const statsText = this.add
       .text(
         0,
-        -22,
+        2,
         [
-          `★ Journey Star: 1 / 1     ⏱ Tempo: ${mins}:${secs}`,
-          `● Monete raccolte: ${this.coins} / ${this.totalCoins}`,
-          `◈ Souvenir scoperti: ${this.souvenirs.length} / ${this.totalSouvenirs}`,
+          `⏱ Tempo: ${mins}:${secs}   ·   ● Monete: ${this.coins}/${this.totalCoins} (${coinPct}%)   ·   ◈ Souvenir: ${this.souvenirs.length}/${this.totalSouvenirs}`,
           unlockMessage,
         ].join('\n'),
         uiTextStyle({
           fontSize: '14px',
           color: '#ebe8ff',
           align: 'center',
-          lineSpacing: 6,
+          lineSpacing: 8,
         }),
       )
       .setOrigin(0.5);
@@ -255,13 +318,13 @@ export class VictoryCutsceneScene extends Phaser.Scene {
       onClick: () => void,
     ) => {
       const btn = this.add
-        .rectangle(x, 62, w, 42, fill)
+        .rectangle(x, 76, w, 42, fill)
         .setStrokeStyle(2, border)
         .setInteractive({ useHandCursor: true });
       const lbl = this.add
         .text(
           x,
-          62,
+          76,
           label,
           uiTextStyle({
             fontSize: '14px',
@@ -285,7 +348,7 @@ export class VictoryCutsceneScene extends Phaser.Scene {
           0x48a89f,
           () => {
             audioSystem.playCoin();
-            audioSystem.startMusic();
+            audioSystem.startMusic(resolveWorldMusicTrack(this.levelDef.worldId));
             this.scene.start(SCENES.LEVEL, { levelId: nextLevel.id });
           },
         ),
@@ -295,7 +358,7 @@ export class VictoryCutsceneScene extends Phaser.Scene {
         }),
         ...makeCardBtn(228, 216, 'RIGIOCA', 0x2a2447, 0x5c508a, () => {
           audioSystem.playCoin();
-          audioSystem.startMusic();
+          audioSystem.startMusic(resolveWorldMusicTrack(this.levelDef.worldId));
           this.scene.start(SCENES.LEVEL, { levelId: this.levelDef.id });
         }),
       );
@@ -307,13 +370,13 @@ export class VictoryCutsceneScene extends Phaser.Scene {
         }),
         ...makeCardBtn(164, 280, 'RIGIOCA LIVELLO', 0x3b3166, 0x7664bd, () => {
           audioSystem.playCoin();
-          audioSystem.startMusic();
+          audioSystem.startMusic(resolveWorldMusicTrack(this.levelDef.worldId));
           this.scene.start(SCENES.LEVEL, { levelId: this.levelDef.id });
         }),
       );
     }
 
-    container.add([card, title, statsText, ...buttons]);
+    container.add([card, title, ...medalBadges, statsText, ...buttons]);
     this.summaryContainer = container;
   }
 }

@@ -1,0 +1,481 @@
+import type { LevelDefinition } from '../types';
+
+/**
+ * World 2 - Level 2: "Sunset Borgo" (960x540 HD logic, 1920x1080 Retina, 32x32 tile grid)
+ *
+ * Valorizza la **Mappa Tattica** di Gloria ([E] per 3s: rallenta nemici/proiettili vicini
+ * ed evidenzia traiettorie, trappole e blocchi/muri segreti) sui tetti del borgo toscano:
+ * - Atto I: "Porta del Borgo" — prime torrette, trappole di rovi e blocchi '?' nascosti rivelabili con la Mappa Tattica.
+ * - Atto II: "Vicoli e Tetti di Terracotta" — lanciatori, piattaforme mobili e passaggio segreto sui tetti (Souvenir #1).
+ * - Atto III: "Torre dell'Orologio" — corridoio tattico con torrette incrociate, meccanismo ponte di Gloria e Souvenir #2.
+ * - Atto IV: "Loggia del Tramonto" — salto finale tra tetti e pedane mobili sotto fuoco rallentabile, Souvenir #3 e Journey Star.
+ */
+export const WORLD2_LEVEL2: LevelDefinition = {
+  id: 'world2_level2',
+  worldId: 2,
+  code: '2-2',
+  name: 'Sunset Borgo',
+  italianSubtitle: 'Capitolo 2 · Tetti in terracotta, passaggi segreti e Mappa Tattica',
+  width: 6880,
+  height: 864,
+  spawn: { x: 144, y: 676 },
+  journeyStar: { x: 6720, y: 416 },
+  skyColors: {
+    top: 0x331b3d,
+    bottom: 0xe68845,
+  },
+  platforms: [
+    // --- ACT I: Porta del Borgo ---
+    { x: 0, y: 736, width: 640, height: 128, tileIndex: 0, fillTileIndex: 1 },
+    // Terracotta canopy above archway
+    { x: 320, y: 576, width: 160, height: 32, tileIndex: 4, oneWay: true },
+    // Borgo courtyard with turret & hidden blocks
+    { x: 768, y: 704, width: 640, height: 160, tileIndex: 0, fillTileIndex: 1 },
+    { x: 960, y: 544, width: 192, height: 32, tileIndex: 4, oneWay: true },
+    { x: 1216, y: 448, width: 160, height: 32, tileIndex: 3, oneWay: true },
+
+    // --- ACT II: Vicoli e Tetti di Terracotta ---
+    { x: 1600, y: 640, width: 224, height: 32, tileIndex: 4, oneWay: true },
+    { x: 1952, y: 672, width: 672, height: 192, tileIndex: 0, fillTileIndex: 1 },
+    // Secret rooftop attic behind cracked stone wall (x: 2112..2144) — Souvenir #1
+    { x: 1984, y: 544, width: 128, height: 32, tileIndex: 5, oneWay: true },
+    { x: 2144, y: 544, width: 224, height: 32, tileIndex: 4 },
+    { x: 2112, y: 416, width: 256, height: 32, tileIndex: 0 },
+    // Upper bell-tower roofs
+    { x: 2784, y: 608, width: 416, height: 256, tileIndex: 0, fillTileIndex: 1 },
+    { x: 2880, y: 448, width: 160, height: 32, tileIndex: 4, oneWay: true },
+
+    // --- ACT III: Torre dell'Orologio ---
+    // Backup dry-stone ledges below Gloria's golden bridge (x: 3200..3552)
+    { x: 3264, y: 704, width: 96, height: 32, tileIndex: 5 },
+    { x: 3424, y: 672, width: 96, height: 32, tileIndex: 5 },
+    // Tactical turret gauntlet plaza
+    { x: 3552, y: 608, width: 640, height: 256, tileIndex: 0, fillTileIndex: 1 },
+    { x: 3680, y: 480, width: 160, height: 32, tileIndex: 4, oneWay: true },
+    { x: 3936, y: 384, width: 192, height: 32, tileIndex: 3, oneWay: true },
+    // High balcony for Souvenir #2 (hidden blocks + tactical route)
+    { x: 4320, y: 640, width: 576, height: 224, tileIndex: 0, fillTileIndex: 1 },
+    { x: 4416, y: 480, width: 160, height: 32, tileIndex: 4, oneWay: true },
+    { x: 4608, y: 352, width: 192, height: 32, tileIndex: 4, oneWay: true },
+
+    // --- ACT IV: Loggia del Tramonto ---
+    { x: 5280, y: 576, width: 448, height: 288, tileIndex: 0, fillTileIndex: 1 },
+    // Secret second rooftop passage (x: 5472..5504) or high roof for Souvenir #3
+    { x: 5344, y: 448, width: 128, height: 32, tileIndex: 5, oneWay: true },
+    { x: 5504, y: 448, width: 192, height: 32, tileIndex: 4 },
+    { x: 5472, y: 320, width: 224, height: 32, tileIndex: 0 },
+    // Final borgo rooftops to Journey Star
+    { x: 5888, y: 544, width: 160, height: 32, tileIndex: 4, oneWay: true },
+    { x: 6144, y: 480, width: 160, height: 32, tileIndex: 3, oneWay: true },
+    { x: 6368, y: 512, width: 128, height: 32, tileIndex: 4, oneWay: true },
+    { x: 6560, y: 480, width: 320, height: 384, tileIndex: 0, fillTileIndex: 1 },
+  ],
+  movingPlatforms: [
+    {
+      id: 'borgo_cart_1',
+      x: 1472,
+      y: 672,
+      width: 96,
+      height: 32,
+      tileIndex: 4,
+      axis: 'y',
+      min: 576,
+      max: 704,
+      speed: 105,
+    },
+    {
+      id: 'borgo_shuttle_2',
+      x: 2656,
+      y: 640,
+      width: 96,
+      height: 32,
+      tileIndex: 3,
+      axis: 'y',
+      min: 512,
+      max: 672,
+      speed: 112,
+    },
+    {
+      id: 'borgo_roof_3',
+      x: 4992,
+      y: 608,
+      width: 128,
+      height: 32,
+      tileIndex: 4,
+      axis: 'x',
+      min: 4960,
+      max: 5152,
+      speed: 132,
+    },
+    {
+      id: 'borgo_final_4',
+      x: 5760,
+      y: 544,
+      width: 96,
+      height: 32,
+      tileIndex: 3,
+      axis: 'y',
+      min: 448,
+      max: 592,
+      speed: 115,
+    },
+  ],
+  interactiveBlocks: [
+    { id: 'blk_22_coin1', x: 256, y: 608, reward: 'coin' },
+    { id: 'blk_22_shield1', x: 288, y: 608, reward: 'shield' },
+    // Hidden blocks highlighted by Gloria's Tactical Map!
+    { id: 'blk_22_hidden1', x: 896, y: 576, reward: 'multi_coin', coinCount: 5, hidden: true },
+    { id: 'blk_22_hidden2', x: 1120, y: 416, reward: 'heart', hidden: true },
+    { id: 'blk_22_flash1', x: 2432, y: 544, reward: 'camera_flash' },
+    { id: 'blk_22_sprint1', x: 2944, y: 320, reward: 'star_sprint' },
+    { id: 'blk_22_hidden3', x: 3776, y: 352, reward: 'multi_coin', coinCount: 5, hidden: true },
+    { id: 'blk_22_heart2', x: 4480, y: 352, reward: 'heart' },
+    { id: 'blk_22_hidden4', x: 5344, y: 320, reward: 'shield', hidden: true },
+  ],
+  springPads: [
+    { id: 'sp_22_1', x: 832, y: 672, boostVelocity: -900 },
+    { id: 'sp_22_2', x: 4448, y: 608, boostVelocity: -900 },
+  ],
+  crumblingPlatforms: [
+    { id: 'crumble_22_1', x: 1824, y: 640, width: 96, height: 32 },
+    { id: 'crumble_22_2', x: 6048, y: 512, width: 96, height: 32 },
+  ],
+  timedSwitches: [
+    {
+      id: 'tsw_22_1',
+      x: 2816,
+      y: 576,
+      durationMs: 6500,
+      label: 'P-SWITCH · TETTI BORGO',
+      platforms: [{ x: 3072, y: 416, width: 128, height: 32, oneWay: true }],
+      coins: [
+        { x: 3056, y: 368 },
+        { x: 3104, y: 368 },
+        { x: 3152, y: 368 },
+        { x: 3200, y: 368 },
+        { x: 3248, y: 400 },
+      ],
+    },
+  ],
+  hazards: [
+    { x: 1024, y: 672, width: 64, height: 32, tileIndex: 8 },
+    { x: 2368, y: 640, width: 64, height: 32, tileIndex: 8 },
+    { x: 3808, y: 576, width: 64, height: 32, tileIndex: 8 },
+    { x: 4544, y: 608, width: 64, height: 32, tileIndex: 8 },
+    { x: 5536, y: 544, width: 64, height: 32, tileIndex: 8 },
+  ],
+  enemies: [
+    {
+      id: 'w2l2_turtle_1',
+      kind: 'shell_turtle',
+      x: 496,
+      y: 700,
+      patrolMinX: 352,
+      patrolMaxX: 608,
+      speed: 98,
+      facing: -1,
+    },
+    {
+      id: 'w2l2_shield_1',
+      kind: 'shield_guard',
+      x: 1184,
+      y: 664,
+      patrolMinX: 1104,
+      patrolMaxX: 1280,
+      speed: 62,
+      facing: -1,
+    },
+    {
+      id: 'w2l2_turret_1',
+      kind: 'turret',
+      x: 1328,
+      y: 668,
+      patrolMinX: 1328,
+      patrolMaxX: 1328,
+      speed: 0,
+      facing: -1,
+      fireIntervalMs: 2200,
+    },
+    {
+      id: 'w2l2_thrower_1',
+      kind: 'thrower',
+      x: 1712,
+      y: 604,
+      patrolMinX: 1632,
+      patrolMaxX: 1792,
+      speed: 56,
+      facing: -1,
+      fireIntervalMs: 2200,
+    },
+    {
+      id: 'w2l2_charger_1',
+      kind: 'charger',
+      x: 2240,
+      y: 636,
+      patrolMinX: 2016,
+      patrolMaxX: 2352,
+      speed: 90,
+      facing: -1,
+    },
+    {
+      id: 'w2l2_turtle_2',
+      kind: 'shell_turtle',
+      x: 2496,
+      y: 636,
+      patrolMinX: 2448,
+      patrolMaxX: 2528,
+      speed: 108,
+      facing: -1,
+    },
+    {
+      id: 'w2l2_hopper_1',
+      kind: 'hopper',
+      x: 2992,
+      y: 572,
+      patrolMinX: 2880,
+      patrolMaxX: 3056,
+      speed: 124,
+      facing: -1,
+    },
+    {
+      id: 'w2l2_drone_1',
+      kind: 'lag_drone',
+      x: 2992,
+      y: 372,
+      patrolMinX: 2816,
+      patrolMaxX: 3168,
+      speed: 132,
+    },
+    {
+      id: 'w2l2_spiky_1',
+      kind: 'spiky',
+      x: 3968,
+      y: 572,
+      patrolMinX: 3888,
+      patrolMaxX: 4048,
+      speed: 84,
+      facing: -1,
+    },
+    {
+      id: 'w2l2_turret_2',
+      kind: 'turret',
+      x: 4096,
+      y: 572,
+      patrolMinX: 4096,
+      patrolMaxX: 4096,
+      speed: 0,
+      facing: -1,
+      fireIntervalMs: 2050,
+    },
+    {
+      id: 'w2l2_thrower_2',
+      kind: 'thrower',
+      x: 4032,
+      y: 348,
+      patrolMinX: 3968,
+      patrolMaxX: 4096,
+      speed: 52,
+      facing: -1,
+      fireIntervalMs: 2300,
+    },
+    {
+      id: 'w2l2_turtle_3',
+      kind: 'shell_turtle',
+      x: 4688,
+      y: 604,
+      patrolMinX: 4624,
+      patrolMaxX: 4736,
+      speed: 112,
+      facing: 1,
+    },
+    {
+      id: 'w2l2_shield_2',
+      kind: 'shield_guard',
+      x: 4816,
+      y: 600,
+      patrolMinX: 4752,
+      patrolMaxX: 4864,
+      speed: 64,
+      facing: -1,
+    },
+    {
+      id: 'w2l2_hopper_2',
+      kind: 'hopper',
+      x: 5424,
+      y: 540,
+      patrolMinX: 5344,
+      patrolMaxX: 5520,
+      speed: 126,
+      facing: -1,
+    },
+    {
+      id: 'w2l2_turret_3',
+      kind: 'turret',
+      x: 5664,
+      y: 540,
+      patrolMinX: 5664,
+      patrolMaxX: 5664,
+      speed: 0,
+      facing: -1,
+      fireIntervalMs: 2100,
+    },
+    {
+      id: 'w2l2_drone_2',
+      kind: 'lag_drone',
+      x: 6224,
+      y: 384,
+      patrolMinX: 5952,
+      patrolMaxX: 6448,
+      speed: 142,
+    },
+  ],
+  collectibles: [
+    // Act I
+    { id: 'c22_1', kind: 'coin', x: 368, y: 536 },
+    { id: 'c22_2', kind: 'coin', x: 432, y: 536 },
+    { id: 'c22_3', kind: 'coin', x: 1024, y: 504 },
+    { id: 'c22_4', kind: 'coin', x: 1088, y: 504 },
+    { id: 'c22_5', kind: 'coin', x: 1280, y: 408 },
+
+    // Act II + Souvenir #1 (secret borgo attic)
+    { id: 'c22_6', kind: 'coin', x: 1680, y: 600 },
+    { id: 'c22_7', kind: 'coin', x: 1744, y: 600 },
+    {
+      id: 'souvenir_borgo_alley',
+      kind: 'souvenir',
+      x: 2272,
+      y: 496,
+      title: 'Vicolo del Borgo al Tramonto',
+      description:
+        '[TODO_PERSONALIZE] Lo scorcio o il vicolo del borgo toscano in cui vi siete fermati a guardare il tramonto.',
+    },
+    { id: 'c22_8', kind: 'coin', x: 2208, y: 504 },
+    { id: 'c22_9', kind: 'coin', x: 2944, y: 408 },
+
+    // Act III + Heart + Souvenir #2 (upper terracotta balcony)
+    { id: 'c22_10', kind: 'coin', x: 3328, y: 536 },
+    { id: 'c22_11', kind: 'coin', x: 3392, y: 536 },
+    { id: 'c22_12', kind: 'coin', x: 3456, y: 536 },
+    { id: 'h22_1', kind: 'heart', x: 3616, y: 568 },
+    { id: 'c22_13', kind: 'coin', x: 3744, y: 440 },
+    {
+      id: 'souvenir_borgo_belltower',
+      kind: 'souvenir',
+      x: 4704,
+      y: 304,
+      title: 'Campanile di Pietra',
+      description:
+        '[TODO_PERSONALIZE] Un ricordo vero della piazza, del campanile o della passeggiata serale nel borgo.',
+    },
+    { id: 'c22_14', kind: 'coin', x: 4640, y: 312 },
+    { id: 'c22_15', kind: 'coin', x: 4768, y: 312 },
+
+    // Act IV + Souvenir #3 (secret loggia wall)
+    {
+      id: 'souvenir_borgo_sunset',
+      kind: 'souvenir',
+      x: 5600,
+      y: 400,
+      title: 'Cartolina dai Tetti di Terracotta',
+      description:
+        '[TODO_PERSONALIZE] Il dettaglio preferito del vostro weekend toscano da custodire nell’album.',
+    },
+    { id: 'c22_16', kind: 'coin', x: 5536, y: 408 },
+    { id: 'c22_17', kind: 'coin', x: 5968, y: 504 },
+    { id: 'c22_18', kind: 'coin', x: 6224, y: 440 },
+    { id: 'c22_19', kind: 'coin', x: 6432, y: 472 },
+  ],
+  secretZones: [
+    {
+      id: 'secret_borgo_attic',
+      wallX: 2112,
+      wallY: 448,
+      wallWidth: 32,
+      wallHeight: 96,
+      tileIndex: 6,
+      hintText:
+        'La Mappa Tattica di Gloria segnala questo muro! Passa a Matteo [TAB -> E] per aprirlo.',
+      revealMessage: 'Matteo: «Trovato! Un passaggio segreto tra i tetti del borgo!»',
+    },
+    {
+      id: 'secret_borgo_loggia',
+      wallX: 5472,
+      wallY: 352,
+      wallWidth: 32,
+      wallHeight: 96,
+      tileIndex: 6,
+      hintText: 'Altra parete di pietra incrinata! Usa Matteo [E] per svelare la loggia segreta.',
+      revealMessage: 'Matteo: «Ecco l’ultimo Souvenir nascosto nella loggia del tramonto!»',
+    },
+  ],
+  mechanisms: [
+    {
+      id: 'mech_borgo_bridge',
+      terminalX: 3088,
+      terminalY: 576,
+      bridgeX: 3200,
+      bridgeY: 576,
+      bridgeWidth: 352,
+      bridgeHeight: 32,
+      activateMessage:
+        'Gloria: «Ponte attivato e Mappa Tattica online! Tenete d’occhio le torrette davanti a noi.»',
+    },
+  ],
+  signposts: [
+    {
+      x: 208,
+      y: 704,
+      speaker: 'Gloria',
+      text: 'Premi [TAB] per passare a me e [E] per attivare la MAPPA TATTICA: per 3s rallento nemici e proiettili ed evidenzio trappole e blocchi segreti!',
+    },
+    {
+      x: 3600,
+      y: 576,
+      speaker: 'Gloria',
+      text: 'Torretta e Lanciatore insieme! Usa la Mappa Tattica [E] per leggere le loro traiettorie al rallentatore e schivarli con stile.',
+    },
+    {
+      x: 5312,
+      y: 544,
+      speaker: 'Matteo',
+      text: 'Attiva la Mappa Tattica vicino alla loggia per scovare i blocchi nascosti e il passaggio segreto prima del salto finale!',
+    },
+  ],
+  checkpoints: [
+    { id: 'cp_22_1', x: 2560, y: 640 },
+    { id: 'cp_22_2', x: 4384, y: 608 },
+  ],
+  introDialogue: [
+    {
+      speaker: 'Gloria',
+      portrait: 'gloria',
+      emotion: 'determined',
+      text: 'Eccoci nel borgo al tramonto! I tetti sono pieni di trappole e passaggi nascosti: tocca alla mia Mappa Tattica [E].',
+    },
+    {
+      speaker: 'Matteo',
+      portrait: 'matteo',
+      emotion: 'happy',
+      text: 'Tu rallenti i colpi e trovi i segreti, io apro i muri e salto tra le terrazze. Squadra perfetta!',
+    },
+  ],
+  outroDialogue: [
+    {
+      speaker: 'Gloria',
+      portrait: 'gloria',
+      emotion: 'happy',
+      text: 'Nessun vicolo o torretta ci ha fermati! Questa vista sui tetti di terracotta vale tutto il viaggio.',
+    },
+    {
+      speaker: 'Matteo',
+      portrait: 'matteo',
+      emotion: 'happy',
+      text: 'E la strada prosegue verso la cima tra i cipressi… chissà quale sfida ci aspetta in cima al borgo!',
+    },
+    {
+      speaker: 'Narratore',
+      portrait: 'narrator',
+      text: '[TODO_PERSONALIZE] Qui inseriremo il ricordo reale della vostra serata nel borgo toscano.',
+    },
+  ],
+};

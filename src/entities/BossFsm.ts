@@ -1,4 +1,4 @@
-import type { CharacterId } from '@/data/types';
+import type { BossKind, CharacterId } from '@/data/types';
 
 export type BossState =
   | 'dormant'
@@ -49,6 +49,115 @@ export interface BossAbilityHitResult {
   hit: boolean;
   shieldBroken: boolean;
   idealMatch: boolean;
+}
+
+export interface BossVariantConfig {
+  kind: BossKind;
+  palette: {
+    auraColor: number;
+    barrierFill: number;
+    barrierStroke: number;
+    introTint: number;
+    chargeTint: number;
+    chargeFlashAltTint: number;
+    chargeLabelColor: string;
+    defeatBanner: string;
+  };
+  shields: {
+    matteoLabel: string;
+    matteoDialogue: string;
+    matteoBrokenText: string;
+    gloriaLabel: string;
+    gloriaDialogue: string;
+    gloriaBrokenText: string;
+  };
+  attack: {
+    patrolSpeeds: [number, number, number];
+    chargeSpeeds: [number, number, number];
+    arcVx: number;
+    arcVy: number;
+    phase3SpreadVx: [number, number];
+    phase3SpreadVy: [number, number];
+    linearVx: number;
+    linearPhase3Vx: number;
+    /** Adds an extra high-arc boulder/orb volley tailored for Double Jump & Tactical Map */
+    highArcVolley: boolean;
+  };
+}
+
+export const BOSS_VARIANTS: Record<BossKind, BossVariantConfig> = {
+  lockdown_buffer: {
+    kind: 'lockdown_buffer',
+    palette: {
+      auraColor: 0xff3b7f,
+      barrierFill: 0xff3b7f,
+      barrierStroke: 0xff85b3,
+      introTint: 0xc8a8ff,
+      chargeTint: 0xff5e7e,
+      chargeFlashAltTint: 0xffe066,
+      chargeLabelColor: '#ff5c8a',
+      defeatBanner: 'BLACKOUT SUPERATO!',
+    },
+    shields: {
+      matteoLabel: 'Muro Glitch: usa Matteo [E]',
+      matteoDialogue:
+        'Ha alzato un Muro di Glitch! Avvicinati con Matteo e premi [E] per spaccarlo!',
+      matteoBrokenText: 'MURO INFRANTO!',
+      gloriaLabel: 'Blocco Segnale: usa Gloria [E]',
+      gloriaDialogue:
+        'Sta bloccando il segnale! Usa Connessione Strategica di Gloria [TAB -> E] per craccarlo!',
+      gloriaBrokenText: 'SEGNALE CRACCATO!',
+    },
+    attack: {
+      patrolSpeeds: [0.95, 1.25, 1.55],
+      chargeSpeeds: [295, 335, 380],
+      arcVx: 220,
+      arcVy: -340,
+      phase3SpreadVx: [185, 285],
+      phase3SpreadVy: [-370, -320],
+      linearVx: 265,
+      linearPhase3Vx: 290,
+      highArcVolley: false,
+    },
+  },
+  tuscan_sentinel: {
+    kind: 'tuscan_sentinel',
+    palette: {
+      auraColor: 0xffb347,
+      barrierFill: 0xd96b38,
+      barrierStroke: 0xffd166,
+      introTint: 0xffe29a,
+      chargeTint: 0xff8844,
+      chargeFlashAltTint: 0xffd166,
+      chargeLabelColor: '#ffd166',
+      defeatBanner: 'SENTINELLA SUPERATA!',
+    },
+    shields: {
+      matteoLabel: 'Scudo di Pietra: usa Matteo [E]',
+      matteoDialogue:
+        'Ha chiuso la corazza di pietra! Sfrutta il Doppio Salto con Matteo e premi [E] per incrinarla!',
+      matteoBrokenText: 'PIETRA INFRANTA!',
+      gloriaLabel: 'Sigillo del Tramonto: usa Gloria [E]',
+      gloriaDialogue:
+        'Attiva il Sigillo Solare! Usa la Mappa Tattica di Gloria [TAB -> E] per rallentarlo e romperlo!',
+      gloriaBrokenText: 'SIGILLO SCIOLTO!',
+    },
+    attack: {
+      patrolSpeeds: [1.05, 1.35, 1.65],
+      chargeSpeeds: [315, 360, 410],
+      arcVx: 245,
+      arcVy: -420,
+      phase3SpreadVx: [195, 315],
+      phase3SpreadVy: [-450, -370],
+      linearVx: 305,
+      linearPhase3Vx: 340,
+      highArcVolley: true,
+    },
+  },
+};
+
+export function getBossVariantConfig(kind: BossKind): BossVariantConfig {
+  return BOSS_VARIANTS[kind];
 }
 
 const PATROL_DURATION_BY_PHASE: Record<BossPhase, number> = {

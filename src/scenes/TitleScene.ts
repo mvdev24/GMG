@@ -1,11 +1,13 @@
 import Phaser from 'phaser';
 import { GAME_HEIGHT, GAME_WIDTH, SCENES, setupHdCamera, uiTextStyle } from '@/core/Constants';
-import { getWorldById } from '@/data/worlds';
+import { WORLDS } from '@/data/worlds';
 import { audioSystem } from '@/systems/AudioSystem';
 import { saveSystem } from '@/systems/SaveSystem';
 
 export class TitleScene extends Phaser.Scene {
   private controlsOverlay: Phaser.GameObjects.Container | null = null;
+  private relaxBtnRect: Phaser.GameObjects.Rectangle | null = null;
+  private relaxBtnText: Phaser.GameObjects.Text | null = null;
 
   constructor() {
     super(SCENES.TITLE);
@@ -138,7 +140,7 @@ export class TitleScene extends Phaser.Scene {
       .text(
         cx,
         136,
-        'Capitolo 1: The Beginning · 3 Livelli & Boss Finale',
+        'Mondo 1: The Beginning · Mondo 2: The First Escape (Toscana)',
         uiTextStyle({
           fontSize: '14px',
           color: '#d9d4f2',
@@ -194,9 +196,8 @@ export class TitleScene extends Phaser.Scene {
 
   private drawActionButtons(): void {
     const cx = GAME_WIDTH / 2;
-    const targetLevelId = saveSystem.getFurthestUnlockedLevelId(1);
-    const world1 = getWorldById(1);
-    const targetSummary = world1?.levels.find((l) => l.id === targetLevelId);
+    const targetLevelId = saveSystem.getGlobalFurthestUnlockedLevelId();
+    const targetSummary = WORLDS.flatMap((w) => w.levels).find((l) => l.id === targetLevelId);
     const code = targetSummary?.code ?? '1-1';
     const buttonText =
       targetLevelId === 'world1_level1'
@@ -221,9 +222,53 @@ export class TitleScene extends Phaser.Scene {
       },
     );
 
-    this.createButton(cx, 312, 230, 36, 'COMANDI & AIUTO', 0x282145, 0x5c508a, () => {
+    this.createButton(cx - 102, 312, 186, 36, 'COMANDI & AIUTO', 0x282145, 0x5c508a, () => {
       this.controlsOverlay?.setVisible(!this.controlsOverlay.visible);
     });
+
+    this.drawRelaxToggleButton(cx + 98, 312, 194, 36);
+  }
+
+  private drawRelaxToggleButton(x: number, y: number, width: number, height: number): void {
+    const rect = this.add
+      .rectangle(x, y, width, height, 0x282145)
+      .setStrokeStyle(2, 0x5c508a)
+      .setInteractive({ useHandCursor: true });
+
+    const text = this.add
+      .text(
+        x,
+        y,
+        '',
+        uiTextStyle({
+          fontSize: '13px',
+          color: '#ffffff',
+          fontStyle: 'bold',
+        }),
+      )
+      .setOrigin(0.5);
+
+    this.relaxBtnRect = rect;
+    this.relaxBtnText = text;
+    this.syncRelaxToggleVisual(saveSystem.isRelaxMode());
+
+    rect.on('pointerdown', () => {
+      const next = !saveSystem.isRelaxMode();
+      saveSystem.setRelaxMode(next);
+      audioSystem.playSwap();
+      this.syncRelaxToggleVisual(next);
+    });
+    rect.on('pointerover', () => text.setScale(1.03));
+    rect.on('pointerout', () => text.setScale(1));
+  }
+
+  private syncRelaxToggleVisual(relaxMode: boolean): void {
+    if (!this.relaxBtnRect || !this.relaxBtnText) return;
+    this.relaxBtnRect
+      .setFillStyle(relaxMode ? 0x246b68 : 0x282145)
+      .setStrokeStyle(2, relaxMode ? 0x7bf1e8 : 0x5c508a);
+    this.relaxBtnText.setText(relaxMode ? '♥ RELAX: ON (5 HP)' : '♥ RELAX: OFF');
+    this.relaxBtnText.setColor(relaxMode ? '#d8fff9' : '#d9d4f2');
   }
 
   private drawSavedProgress(): void {
@@ -235,7 +280,10 @@ export class TitleScene extends Phaser.Scene {
     pillBg.setStrokeStyle(1.5, 0x494075);
 
     const totalSouvenirsAvailable =
-      (getWorldById(1)?.levels.filter((l) => l.implemented).length ?? 1) * 3;
+      WORLDS.reduce(
+        (acc, w) => acc + w.levels.filter((l) => l.implemented).length,
+        0,
+      ) * 3;
 
     this.add
       .text(
@@ -258,12 +306,12 @@ export class TitleScene extends Phaser.Scene {
     const backdrop = this.add
       .rectangle(0, 0, GAME_WIDTH, GAME_HEIGHT, 0x090714, 0.78)
       .setInteractive();
-    const panel = this.add.rectangle(0, 0, 680, 350, 0x1a1533).setStrokeStyle(3, 0x49e2ff);
+    const panel = this.add.rectangle(0, 0, 700, 376, 0x1a1533).setStrokeStyle(3, 0x49e2ff);
 
     const title = this.add
       .text(
         0,
-        -138,
+        -152,
         'COMANDI & ABILITÀ',
         uiTextStyle({
           fontSize: '22px',
@@ -275,36 +323,37 @@ export class TitleScene extends Phaser.Scene {
 
     const lines = [
       '← → oppure A / D     : Muovi personaggio',
-      'SPAZIO / ↑ / W       : Salta (tieni premuto per salti più alti)',
+      'SPAZIO / ↑ / W       : Salta (Matteo sblocca il Doppio Salto nel Mondo 2!)',
       'TAB                  : Cambia tra Matteo e Gloria',
-      'E                    : Usa Abilità speciale',
-      '   • Matteo          : Rivela passaggi segreti dietro i muri incrinati',
-      '   • Gloria          : Attiva terminali e ponti olografici',
-      'P / M                : Pausa / Audio On-Off',
-      'Su iPhone / Touch    : Pulsanti su schermo automatici (tasto PAD su desktop)',
+      'E                    : Abilità speciale (o scatta Flash Fotocamera se attivo)',
+      '   • Matteo          : Impulso Esploratore (muri segreti & blocchi nascosti)',
+      '   • Gloria          : Connessione Strategica + Mappa Tattica 3s (Mondo 2)',
+      'Power-Up (?)         : Scudo Luce · Flash Fotocamera · Stella Sprint',
+      'Modalità Relax       : 5 ♥ e cadute nei burroni senza perdere cuori',
+      'P / M · Touch        : Pausa / Audio · Controlli touch automatici su iPhone',
     ];
 
     const body = this.add
       .text(
-        -298,
-        -100,
+        -316,
+        -118,
         lines.join('\n'),
         uiTextStyle({
-          fontSize: '15px',
+          fontSize: '14px',
           color: '#ece8ff',
-          lineSpacing: 10,
+          lineSpacing: 9,
         }),
       )
       .setOrigin(0, 0);
 
     const closeBtn = this.add
-      .rectangle(0, 134, 180, 36, 0xd9486b)
+      .rectangle(0, 148, 180, 36, 0xd9486b)
       .setStrokeStyle(2, 0xffa6bc)
       .setInteractive({ useHandCursor: true });
     const closeLabel = this.add
       .text(
         0,
-        134,
+        148,
         'CHIUDI',
         uiTextStyle({
           fontSize: '15px',
@@ -363,7 +412,7 @@ export class TitleScene extends Phaser.Scene {
   private startFirstLevel(): void {
     audioSystem.playCoin();
     audioSystem.startMusic();
-    const targetLevelId = saveSystem.getFurthestUnlockedLevelId(1);
+    const targetLevelId = saveSystem.getGlobalFurthestUnlockedLevelId();
     this.scene.start(SCENES.LEVEL, { levelId: targetLevelId });
   }
 }

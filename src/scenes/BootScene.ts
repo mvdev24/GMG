@@ -1,5 +1,8 @@
 import Phaser from 'phaser';
 import { GAME_HEIGHT, GAME_WIDTH, SCENES, setupHdCamera, uiTextStyle } from '@/core/Constants';
+import { resolveDebugLevelId } from '@/core/DebugTools';
+import { WORLDS } from '@/data/worlds';
+import { PERSONALITY_POSE_DEFS } from '@/systems/PersonalityPoses';
 
 // All HD RGBA 32-bit spritesheets (characters, portraits, enemies, worlds, interactive blocks,
 // collectibles, journey_star) use default LINEAR filtering on the 1920x1080 Retina backbuffer.
@@ -54,35 +57,47 @@ export class BootScene extends Phaser.Scene {
       statusText.setText('Pronto!');
     });
 
-    this.load.spritesheet('matteo', '/assets/characters/matteo.png', {
+    this.load.spritesheet('matteo', 'assets/characters/matteo.png', {
       frameWidth: 192,
       frameHeight: 192,
     });
-    this.load.spritesheet('gloria', '/assets/characters/gloria.png', {
+    this.load.spritesheet('gloria', 'assets/characters/gloria.png', {
       frameWidth: 192,
       frameHeight: 192,
     });
-    this.load.spritesheet('portraits', '/assets/ui/portraits.png', {
+    this.load.spritesheet('portraits', 'assets/ui/portraits.png', {
       frameWidth: 192,
       frameHeight: 192,
     });
-    this.load.spritesheet('world1_tiles', '/assets/worlds/world1_tiles.png', {
+    this.load.spritesheet('world1_tiles', 'assets/worlds/world1_tiles.png', {
       frameWidth: 64,
       frameHeight: 64,
     });
-    this.load.spritesheet('enemies', '/assets/enemies/enemies.png', {
+    this.load.spritesheet('world2_tiles', 'assets/worlds/world2_tiles.png', {
+      frameWidth: 64,
+      frameHeight: 64,
+    });
+    this.load.spritesheet('enemies', 'assets/enemies/enemies.png', {
       frameWidth: 192,
       frameHeight: 192,
     });
-    this.load.spritesheet('interactive_blocks', '/assets/objects/interactive_blocks.png', {
+    this.load.spritesheet('world2_enemies', 'assets/enemies/world2_enemies.png', {
+      frameWidth: 192,
+      frameHeight: 192,
+    });
+    this.load.spritesheet('interactive_blocks', 'assets/objects/interactive_blocks.png', {
       frameWidth: 64,
       frameHeight: 64,
     });
-    this.load.spritesheet('collectibles', '/assets/objects/collectibles.png', {
+    this.load.spritesheet('collectibles', 'assets/objects/collectibles.png', {
       frameWidth: 64,
       frameHeight: 64,
     });
-    this.load.spritesheet('journey_star', '/assets/objects/journey_star.png', {
+    this.load.spritesheet('environmental_mechanics', 'assets/objects/environmental_mechanics.png', {
+      frameWidth: 64,
+      frameHeight: 64,
+    });
+    this.load.spritesheet('journey_star', 'assets/objects/journey_star.png', {
       frameWidth: 192,
       frameHeight: 192,
     });
@@ -97,6 +112,11 @@ export class BootScene extends Phaser.Scene {
     }
 
     this.registerAnimations();
+    const debugLevelId = resolveDebugLevelId(WORLDS);
+    if (debugLevelId) {
+      this.scene.start(SCENES.LEVEL, { levelId: debugLevelId });
+      return;
+    }
     this.scene.start(SCENES.TITLE);
   }
 
@@ -176,6 +196,18 @@ export class BootScene extends Phaser.Scene {
           key: `${key}_hurt`,
           frames: [{ key, frame: 7 }],
           frameRate: 1,
+        });
+      }
+    }
+
+    // Pose di Personalità: matteo_photo (10), matteo_anxious (11), gloria_ironic (10), gloria_point (11)
+    for (const [poseId, def] of Object.entries(PERSONALITY_POSE_DEFS)) {
+      if (!this.anims.exists(poseId)) {
+        this.anims.create({
+          key: poseId,
+          frames: [{ key: def.characterId, frame: def.frame }],
+          frameRate: 1,
+          repeat: -1,
         });
       }
     }

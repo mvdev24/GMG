@@ -9,7 +9,17 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import sharp from 'sharp';
-import { generateHdCollectibles, generateWorld1Tiles } from './generate-world-assets.mjs';
+import {
+  buildWorld1ExtraEnemySvg,
+  ENEMY_FRAME_COUNT,
+  generateWorld2Enemies,
+} from './generate-enemy-assets.mjs';
+import {
+  generateEnvironmentalMechanics,
+  generateHdCollectibles,
+  generateWorld1Tiles,
+  generateWorld2Tiles,
+} from './generate-world-assets.mjs';
 
 const ROOT = process.cwd();
 const SRC = (f) => path.join(ROOT, 'docs/art', f);
@@ -225,6 +235,13 @@ async function writeSheet(buf, w, h, outFile, previewFile) {
 }
 
 async function main() {
+  // `node scripts/process-ai-art.mjs --only=interactive` rigenera solo i blocchi `?` + power-up HD (64x64)
+  const onlyArg = process.argv.find((a) => a.startsWith('--only='))?.split('=')[1];
+  if (onlyArg === 'interactive') {
+    await generateHdInteractiveAssets();
+    return;
+  }
+
   // --- Personaggi: 12 pose (4x3) + frame 12 accucciato -> 13 frame 192x192 ---
   const chars = [
     { name: 'matteo', file: 'matteo-sheet-v2.jpg', crouchFile: 'matteo-crouch.jpg', crouchTargetH: 124 },
@@ -300,15 +317,18 @@ async function main() {
   }
   await writeSheet(psheet, pw, ph, OUT('ui/portraits.png'), PREVIEW('portraits-preview.png'));
 
-  // --- Nemici HD: 2x2 da enemies-sheet.jpg + frame 4 guscio retratto -> 5 frame 192x192 ---
+  // --- Nemici HD: 9 frame 192x192 (Mondo 1 Tech + Mondo 2 Toscana) ---
   await generateHdEnemies();
+  await generateWorld2Enemies();
 
   // --- Blocchi interattivi (?) e Power-up Scudo HD (64x64) ---
   await generateHdInteractiveAssets();
 
-  // --- Tileset HD Mondo 1 & Collezionabili HD (64x64) da generate-world-assets.mjs ---
+  // --- Tileset HD Mondi 1–2, Collezionabili & Meccaniche Ambientali HD (64x64) da generate-world-assets.mjs ---
   await generateWorld1Tiles();
+  await generateWorld2Tiles();
   await generateHdCollectibles();
+  await generateEnvironmentalMechanics();
 
   // --- Journey Star HD: 4 frame 192x192 (768x192) via SVG anti-aliased in Sharp ---
   await generateHdJourneyStar();
@@ -318,7 +338,9 @@ async function generateHdEnemies() {
   const eimg = await loadKeyed(SRC('enemies-sheet.jpg'));
   const ecells = extractCells(eimg, 2, 2, Math.max(80, Math.round((eimg.w * eimg.h) / 30000)));
   const limit = FRAME - 12;
-  const frameCount = 5; // 0: shell_turtle, 1: thrower, 2: turret, 3: lag_drone, 4: shell_retracted
+  // 0: shell_turtle, 1: thrower, 2: turret, 3: lag_drone, 4: shell_retracted,
+  // 5: spiky, 6: charger, 7: shield_guard, 8: hopper
+  const frameCount = ENEMY_FRAME_COUNT;
   const sheetW = FRAME * frameCount;
   const sheet = Buffer.alloc(sheetW * FRAME * 4);
 
@@ -398,6 +420,28 @@ async function generateHdEnemies() {
     }
   }
 
+  // Frames 5..8: 4 nuovi archetipi HD Mondo 1 (spiky, charger, shield_guard, hopper)
+  for (let frameIdx = 5; frameIdx < ENEMY_FRAME_COUNT; frameIdx++) {
+    const svg = buildWorld1ExtraEnemySvg(frameIdx);
+    const raw = await sharp(Buffer.from(svg), { density: 144 })
+      .resize(FRAME, FRAME, { kernel: 'lanczos3' })
+      .ensureAlpha()
+      .raw()
+      .toBuffer();
+    for (let y = 0; y < FRAME; y++) {
+      for (let x = 0; x < FRAME; x++) {
+        const si = (y * FRAME + x) * 4;
+        const a = raw[si + 3];
+        if (!a) continue;
+        const di = (y * sheetW + (frameIdx * FRAME + x)) * 4;
+        sheet[di] = raw[si];
+        sheet[di + 1] = raw[si + 1];
+        sheet[di + 2] = raw[si + 2];
+        sheet[di + 3] = a;
+      }
+    }
+  }
+
   await writeSheet(
     sheet,
     sheetW,
@@ -409,8 +453,9 @@ async function generateHdEnemies() {
 
 async function generateHdInteractiveAssets() {
   const size = 64;
-  // 3 frame 64x64: 0 = Blocco ? attivo oro, 1 = Blocco usato metallo, 2 = Power-up Scudo Luce
-  const width = size * 3;
+  // 5 frame 64x64: 0 = Blocco ? attivo oro, 1 = Blocco usato metallo, 2 = Power-up Scudo Luce,
+  // 3 = Power-up Flash Fotocamera (camera_flash), 4 = Power-up Stella Sprint (star_sprint)
+  const width = size * 5;
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${size}" viewBox="0 0 ${width} ${size}">
     <defs>
       <linearGradient id="qGold" x1="0%" y1="0%" x2="0%" y2="100%">
@@ -427,6 +472,25 @@ async function generateHdInteractiveAssets() {
         <stop offset="45%" stop-color="#5cf2ff" />
         <stop offset="100%" stop-color="#1982c4" />
       </radialGradient>
+      <radialGradient id="flashGlow" cx="50%" cy="50%" r="50%">
+        <stop offset="0%" stop-color="#ffffff" />
+        <stop offset="55%" stop-color="#fff3b0" />
+        <stop offset="100%" stop-color="#ffb347" />
+      </radialGradient>
+      <linearGradient id="camBody" x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stop-color="#eef2ff" />
+        <stop offset="100%" stop-color="#9aa6d6" />
+      </linearGradient>
+      <radialGradient id="sprintAura" cx="50%" cy="50%" r="50%">
+        <stop offset="0%" stop-color="#fff6bd" stop-opacity="0.95" />
+        <stop offset="60%" stop-color="#ff9fe0" stop-opacity="0.38" />
+        <stop offset="100%" stop-color="#7bf1e8" stop-opacity="0" />
+      </radialGradient>
+      <linearGradient id="sprintStar" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stop-color="#fff499" />
+        <stop offset="45%" stop-color="#ffd036" />
+        <stop offset="100%" stop-color="#ff8fd6" />
+      </linearGradient>
     </defs>
 
     <!-- Frame 0: Blocco ? Attivo -->
@@ -457,6 +521,29 @@ async function generateHdInteractiveAssets() {
       <path d="M 32 8 L 52 16 L 50 35 C 49 46 41 53 32 57 C 23 53 15 46 14 35 L 12 16 Z" fill="url(#shieldGlow)" stroke="#0d2942" stroke-width="3.5" stroke-linejoin="round" />
       <path d="M 32 15 L 44 20 L 43 34 C 42 41 37 46 32 49 C 27 46 22 41 21 34 L 20 20 Z" fill="none" stroke="#ffffff" stroke-width="2" opacity="0.8" />
       <polygon points="32,21 35,28 42,29 37,34 38,41 32,37 26,41 27,34 22,29 29,28" fill="#ffffff" />
+    </g>
+
+    <!-- Frame 3: Power-up Flash Fotocamera -->
+    <g transform="translate(192,0)">
+      <circle cx="32" cy="32" r="27" fill="#fff3b0" opacity="0.28" />
+      <rect x="9" y="20" width="46" height="31" rx="6" fill="url(#camBody)" stroke="#232042" stroke-width="3.5" />
+      <rect x="17" y="14" width="16" height="9" rx="3" fill="#cfd6f5" stroke="#232042" stroke-width="3" />
+      <rect x="40" y="24" width="10" height="6" rx="2" fill="#ff6b8a" stroke="#232042" stroke-width="1.5" />
+      <circle cx="30" cy="36" r="11" fill="#232042" />
+      <circle cx="30" cy="36" r="8" fill="#2f6fe0" />
+      <circle cx="27" cy="33" r="3" fill="#ffffff" opacity="0.85" />
+      <circle cx="53" cy="12" r="9" fill="url(#flashGlow)" />
+      <polygon points="53,2 55,9 62,8 56,13 59,20 53,15 47,20 50,13 44,8 51,9" fill="#ffffff" stroke="#ffb347" stroke-width="1.2" />
+    </g>
+
+    <!-- Frame 4: Power-up Stella Sprint -->
+    <g transform="translate(256,0)">
+      <circle cx="32" cy="32" r="30" fill="url(#sprintAura)" />
+      <polygon points="32,6 38.5,23.5 57,24.5 42.5,36 47.5,54 32,43.5 16.5,54 21.5,36 7,24.5 25.5,23.5" fill="url(#sprintStar)" stroke="#3d1e0a" stroke-width="3.5" stroke-linejoin="round" />
+      <polygon points="32,15 36,26 47,27 38.5,34 41.5,45 32,38.5 22.5,45 25.5,34 17,27 28,26" fill="#fffce8" opacity="0.8" />
+      <rect x="2" y="29" width="10" height="3" rx="1.5" fill="#7bf1e8" opacity="0.9" />
+      <rect x="0" y="35" width="8" height="3" rx="1.5" fill="#ff9fe0" opacity="0.85" />
+      <rect x="4" y="23" width="7" height="3" rx="1.5" fill="#fff6bd" opacity="0.85" />
     </g>
   </svg>`;
 

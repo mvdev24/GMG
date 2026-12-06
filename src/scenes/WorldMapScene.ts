@@ -1,8 +1,12 @@
 import Phaser from 'phaser';
 import { GAME_HEIGHT, GAME_WIDTH, SCENES, setupHdCamera, uiTextStyle } from '@/core/Constants';
+import { isDebugUnlockAll, isDevMode, setDebugUnlockAll } from '@/core/DebugTools';
+import { getNewlyUnlockedAbilitiesForWorld } from '@/data/abilities';
 import type { WorldDefinition, WorldLevelSummary } from '@/data/types';
 import { WORLDS } from '@/data/worlds';
-import { audioSystem } from '@/systems/AudioSystem';
+import { LEVELS_REGISTRY } from '@/scenes/LevelScene';
+import { audioSystem, resolveWorldMusicTrack } from '@/systems/AudioSystem';
+import { computeLevelMedalsFromRecord, countLevelTotals } from '@/systems/LevelMedals';
 import { saveSystem } from '@/systems/SaveSystem';
 
 interface LevelButtonEntry {
@@ -136,6 +140,31 @@ export class WorldMapScene extends Phaser.Scene {
       this.scene.start(SCENES.TITLE);
     });
 
+    if (isDevMode()) {
+      const active = isDebugUnlockAll();
+      const devBtn = this.add
+        .rectangle(216, 28, 114, 30, active ? 0x2c7d78 : 0x3b264d)
+        .setStrokeStyle(1.5, active ? 0x7bf1e8 : 0xff9f43)
+        .setInteractive({ useHandCursor: true });
+      this.add
+        .text(
+          216,
+          28,
+          active ? 'DEV: ON' : 'DEV: SBLOCCA',
+          uiTextStyle({
+            fontSize: '11px',
+            color: '#ffe599',
+            fontStyle: 'bold',
+          }),
+        )
+        .setOrigin(0.5);
+      devBtn.on('pointerdown', () => {
+        audioSystem.playSwap();
+        setDebugUnlockAll(!active);
+        this.scene.restart();
+      });
+    }
+
     this.add
       .text(
         GAME_WIDTH / 2 + 24,
@@ -150,13 +179,14 @@ export class WorldMapScene extends Phaser.Scene {
       .setOrigin(0.5);
 
     const stars = saveSystem.getTotalStars();
+    const relaxBadge = saveSystem.isRelaxMode() ? '♥ RELAX   ' : '';
     this.add
       .text(
         GAME_WIDTH - 24,
         28,
-        `★ ${stars}`,
+        `${relaxBadge}★ ${stars}`,
         uiTextStyle({
-          fontSize: '16px',
+          fontSize: '15px',
           color: '#ffe599',
           fontStyle: 'bold',
         }),
@@ -177,7 +207,8 @@ export class WorldMapScene extends Phaser.Scene {
     const save = saveSystem.loadSave();
 
     WORLDS.forEach((world, index) => {
-      const unlocked = world.unlockedByDefault || this.unlockedIds.includes(world.id);
+      const unlocked =
+        world.unlockedByDefault || this.unlockedIds.includes(world.id) || isDebugUnlockAll();
       const hasCompleted = world.levels.some((lvl) => save.levels[lvl.id]?.completed);
 
       const node = this.add
@@ -332,11 +363,17 @@ export class WorldMapScene extends Phaser.Scene {
     const world: WorldDefinition = WORLDS[index];
     this.selectorRing.setPosition(world.mapPos.x, world.mapPos.y);
 
-    const unlocked = world.unlockedByDefault || this.unlockedIds.includes(world.id);
+    const unlocked =
+      world.unlockedByDefault || this.unlockedIds.includes(world.id) || isDebugUnlockAll();
     const hasPlayableLevels = world.levels.some((l) => l.implemented);
 
     this.detailTitle.setText(`MONDO ${world.id}: ${world.name.toUpperCase()}`);
-    this.detailSubtitle.setText(world.italianSubtitle);
+    const worldAbilities = getNewlyUnlockedAbilitiesForWorld(world.id);
+    const abilitySuffix =
+      world.id >= 2 && worldAbilities.length > 0
+        ? ` · ✦ Abilità: ${worldAbilities.map((a) => a.name).join(' & ')}`
+        : '';
+    this.detailSubtitle.setText(`${world.italianSubtitle}${abilitySuffix}`);
 
     this.rebuildLevelSelector(world, unlocked);
 
@@ -347,7 +384,7 @@ export class WorldMapScene extends Phaser.Scene {
       let defaultIdx = 0;
       for (let i = 0; i < world.levels.length; i++) {
         const lvl = world.levels[i];
-        if (lvl.implemented && saveSystem.isLevelUnlocked(lvl.id)) {
+        if (lvl.implemented && (saveSystem.isLevelUnlocked(lvl.id) || isDebugUnlockAll())) {
           defaultIdx = i;
           if (!save.levels[lvl.id]?.completed) break;
         }
@@ -378,35 +415,63 @@ export class WorldMapScene extends Phaser.Scene {
 
     const save = saveSystem.loadSave();
     const panelY = GAME_HEIGHT - 80;
-    const pillY = panelY + 10;
+    const pillY = panelY + 8;
     const pillW = 192;
     const pillGap = 10;
     const startX = 36 + pillW / 2;
 
     world.levels.forEach((lvl, idx) => {
-      const unlocked = lvl.implemented && saveSystem.isLevelUnlocked(lvl.id);
-      const completed = Boolean(save.levels[lvl.id]?.completed);
-      const icon = completed ? '★' : unlocked ? '▶' : '🔒';
-      const shortName = lvl.name.length > 16 ? `${lvl.name.slice(0, 15)}…` : lvl.name;
+      const unlocked =
+        lvl.implemented && (saveSystem.isLevelUnlocked(lvl.id) || isDebugUnlockAll());
+      const levelDef = LEVELS_REGISTRY[lvl.id];
+      const record = save.levels[lvl.id];
+      const medals = levelDef ? computeLevelMedalsFromRecord(levelDef, record) : null;
+      const completed = Boolean(record?.completed);
+      const icon = completed ? '★' : unlocked ? '▶' : !lvl.implemented ? '⏳' : '🔒';
+      const shortName = lvl.name.length > 15 ? `${lvl.name.slice(0, 14)}…` : lvl.name;
 
       const x = startX + idx * (pillW + pillGap);
       const bg = this.add
-        .rectangle(x, pillY, pillW, 34, unlocked ? 0x221d42 : 0x1a1a2b)
+        .rectangle(x, pillY, pillW, 42, unlocked ? 0x221d42 : 0x1a1a2b)
         .setStrokeStyle(1.5, unlocked ? 0x62559e : 0x3b3e58)
         .setInteractive({ useHandCursor: true });
 
       const label = this.add
         .text(
           x,
-          pillY,
+          pillY - 8,
           `${icon} ${lvl.code} ${shortName}`,
           uiTextStyle({
-            fontSize: '12px',
+            fontSize: '11px',
             color: unlocked ? '#ffffff' : '#858aa8',
             fontStyle: 'bold',
           }),
         )
         .setOrigin(0.5);
+
+      const medalNodes: Phaser.GameObjects.GameObject[] = [];
+      if (lvl.implemented && medals) {
+        const specs = [
+          { symbol: '★', earned: medals.completed, color: '#ffd166', dx: -26 },
+          { symbol: '◈', earned: medals.allSouvenirs, color: '#49e2ff', dx: 0 },
+          { symbol: '●', earned: medals.highCoins, color: '#ffb84d', dx: 26 },
+        ];
+        for (const s of specs) {
+          const mTxt = this.add
+            .text(
+              x + s.dx,
+              pillY + 10,
+              s.symbol,
+              uiTextStyle({
+                fontSize: '12px',
+                color: s.earned ? s.color : '#474566',
+                fontStyle: 'bold',
+              }),
+            )
+            .setOrigin(0.5);
+          medalNodes.push(mTxt);
+        }
+      }
 
       bg.on('pointerdown', () => {
         if (this.selectedLevelIndex === idx && unlocked) {
@@ -417,7 +482,7 @@ export class WorldMapScene extends Phaser.Scene {
         this.selectLevel(idx);
       });
 
-      this.levelSelectorContainer.add([bg, label]);
+      this.levelSelectorContainer.add([bg, label, ...medalNodes]);
       this.levelButtons.push({ bg, label, level: lvl, unlocked });
     });
   }
@@ -428,7 +493,8 @@ export class WorldMapScene extends Phaser.Scene {
 
     this.selectedLevelIndex = Phaser.Math.Clamp(levelIdx, 0, world.levels.length - 1);
     const lvl = world.levels[this.selectedLevelIndex];
-    const unlocked = lvl.implemented && saveSystem.isLevelUnlocked(lvl.id);
+    const unlocked =
+      lvl.implemented && (saveSystem.isLevelUnlocked(lvl.id) || isDebugUnlockAll());
     const save = saveSystem.loadSave();
     const record = save.levels[lvl.id];
 
@@ -446,23 +512,34 @@ export class WorldMapScene extends Phaser.Scene {
     });
 
     if (unlocked) {
-      if (record?.completed) {
+      const levelDef = LEVELS_REGISTRY[lvl.id];
+      const totals = levelDef ? countLevelTotals(levelDef) : { totalCoins: 0, totalSouvenirs: 3 };
+      const medals = levelDef ? computeLevelMedalsFromRecord(levelDef, record) : null;
+      if (record?.completed && medals) {
         const mins =
           record.bestTimeSeconds != null ? Math.floor(record.bestTimeSeconds / 60) : 0;
         const secs =
           record.bestTimeSeconds != null
             ? String(record.bestTimeSeconds % 60).padStart(2, '0')
             : '00';
+        const coinPct = Math.round(medals.coinRatio * 100);
+        const mStar = medals.completed ? '★' : '☆';
+        const mSouv = medals.allSouvenirs ? '◈' : '◇';
+        const mCoin = medals.highCoins ? '●' : '○';
         this.detailStatus.setText(
-          `★ Completato · Monete best: ${record.bestCoins} · Souvenir: ${record.souvenirs.length}/3 · Tempo: ${mins}:${secs}`,
+          `Medaglie ${medals.earnedCount}/3 [${mStar}${mSouv}${mCoin}] · Souvenir ${record.souvenirs.length}/${totals.totalSouvenirs} · Monete ${record.bestCoins}/${totals.totalCoins} (${coinPct}%) · ${mins}:${secs}`,
         );
       } else {
         this.detailStatus.setText(
-          `${lvl.subtitle} · (↑/↓ cambia livello, INVIO o click per giocare)`,
+          `${lvl.subtitle} · Medaglie: ★ Completa · ◈ Tutti i Souvenir · ● ≥80% Monete`,
         );
       }
       this.actionButton.setFillStyle(0x2c7d78).setStrokeStyle(2, 0x48a89f);
       this.actionButtonText.setText(`GIOCA ${lvl.code}\n${lvl.name}`);
+    } else if (!lvl.implemented) {
+      this.detailStatus.setText(`${lvl.subtitle} · Prossimo aggiornamento del Mondo ${world.id}.`);
+      this.actionButton.setFillStyle(0x3b3166).setStrokeStyle(2, 0x7664bd);
+      this.actionButtonText.setText(`IN ARRIVO\n(${lvl.code})`);
     } else {
       const prev = world.levels[this.selectedLevelIndex - 1];
       this.detailStatus.setText(
@@ -486,13 +563,14 @@ export class WorldMapScene extends Phaser.Scene {
 
   private launchSelectedLevel(): void {
     const world = WORLDS[this.selectedWorldIndex];
-    const worldUnlocked = world.unlockedByDefault || this.unlockedIds.includes(world.id);
+    const worldUnlocked =
+      world.unlockedByDefault || this.unlockedIds.includes(world.id) || isDebugUnlockAll();
     if (!worldUnlocked) return;
 
     const lvl = world.levels[this.selectedLevelIndex] ?? world.levels.find((l) => l.implemented);
-    if (lvl && lvl.implemented && saveSystem.isLevelUnlocked(lvl.id)) {
+    if (lvl && lvl.implemented && (saveSystem.isLevelUnlocked(lvl.id) || isDebugUnlockAll())) {
       audioSystem.playCoin();
-      audioSystem.startMusic();
+      audioSystem.startMusic(resolveWorldMusicTrack(world.id));
       this.scene.start(SCENES.LEVEL, { levelId: lvl.id });
     }
   }

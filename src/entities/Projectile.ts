@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { PHYSICS } from '@/core/Constants';
 import { audioSystem } from '@/systems/AudioSystem';
 
 export type ProjectileKind = 'arc' | 'linear';
@@ -12,10 +13,26 @@ export interface ProjectileSpawnConfig {
   maxLifetimeMs?: number;
 }
 
+export interface ProjectileSlowZone {
+  x: number;
+  y: number;
+  radius: number;
+  factor: number;
+}
+
+export interface ActiveProjectileSnapshot {
+  kind: ProjectileKind;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+}
+
 interface ProjectileRuntime {
   sprite: Phaser.Physics.Arcade.Image;
   kind: ProjectileKind;
   expiresAt: number;
+  currentScale: number;
 }
 
 export class ProjectileManager {
@@ -84,6 +101,7 @@ export class ProjectileManager {
       sprite,
       kind: config.kind,
       expiresAt: nowMs + lifetime,
+      currentScale: 1,
     };
     sprite.setData('projectileRuntime', runtime);
     this.active.push(runtime);
@@ -91,16 +109,67 @@ export class ProjectileManager {
     return sprite;
   }
 
-  update(nowMs: number, dtSec: number): void {
+  getActiveProjectiles(): ActiveProjectileSnapshot[] {
+    const list: ActiveProjectileSnapshot[] = [];
+    for (const p of this.active) {
+      if (!p.sprite.active) continue;
+      const body = p.sprite.body as Phaser.Physics.Arcade.Body | null;
+      if (!body) continue;
+      list.push({
+        kind: p.kind,
+        x: p.sprite.x,
+        y: p.sprite.y,
+        vx: body.velocity.x,
+        vy: body.velocity.y,
+      });
+    }
+    return list;
+  }
+
+  update(nowMs: number, dtSec: number, slowZone?: ProjectileSlowZone | null): void {
     const bounds = this.scene.physics.world.bounds;
+    const baseArcEffectiveG = PHYSICS.GRAVITY_Y - 480;
     for (let i = this.active.length - 1; i >= 0; i--) {
       const p = this.active[i];
       if (!p.sprite.active) {
         this.active.splice(i, 1);
         continue;
       }
+
+      const body = p.sprite.body as Phaser.Physics.Arcade.Body;
+      let targetScale = 1;
+      if (slowZone) {
+        const dist = Phaser.Math.Distance.Between(
+          slowZone.x,
+          slowZone.y,
+          p.sprite.x,
+          p.sprite.y,
+        );
+        if (dist <= slowZone.radius) {
+          targetScale = slowZone.factor;
+        }
+      }
+
+      if (Math.abs(targetScale - p.currentScale) > 0.001) {
+        const ratio = targetScale / p.currentScale;
+        body.setVelocity(body.velocity.x * ratio, body.velocity.y * ratio);
+        if (p.kind === 'arc') {
+          // Scala la gravità effettiva col quadrato del time-scale per mantenere invariata la parabola!
+          const desiredEffectiveG = baseArcEffectiveG * targetScale * targetScale;
+          body.setGravityY(desiredEffectiveG - PHYSICS.GRAVITY_Y);
+        }
+        p.currentScale = targetScale;
+      }
+
+      if (targetScale < 1) {
+        p.expiresAt += (1 - targetScale) * dtSec * 1000;
+        p.sprite.setTint(0xffe699);
+      } else {
+        p.sprite.clearTint();
+      }
+
       if (p.kind === 'arc') {
-        p.sprite.rotation += dtSec * 8.5;
+        p.sprite.rotation += dtSec * targetScale * 8.5;
       }
       const outOfBounds =
         p.sprite.x < -64 ||

@@ -9,10 +9,23 @@ import {
   PHYSICS,
   TILE_SIZE,
 } from '@/core/Constants';
+import { isDebugUnlockAll, resolveDebugLevelId, setDebugUnlockAll } from '@/core/DebugTools';
+import {
+  canPerformDoubleJump,
+  computeTacticalTimeScale,
+  formatCharacterHudAbilityHint,
+  getAbilitiesUnlockedForWorlds,
+  TACTICAL_MAP_DURATION_MS,
+  TACTICAL_MAP_RADIUS,
+  TACTICAL_MAP_SLOW_FACTOR,
+} from '@/data/abilities';
 import { CHARACTERS, getOtherCharacter } from '@/data/characters';
 import { WORLD1_LEVEL1 } from '@/data/levels/world1_level1';
 import { WORLD1_LEVEL2 } from '@/data/levels/world1_level2';
 import { WORLD1_LEVEL3 } from '@/data/levels/world1_level3';
+import { WORLD2_LEVEL1 } from '@/data/levels/world2_level1';
+import { WORLD2_LEVEL2 } from '@/data/levels/world2_level2';
+import { WORLD2_LEVEL3 } from '@/data/levels/world2_level3';
 import type { LevelDefinition } from '@/data/types';
 import { WORLDS, getNextLevelInWorld, getWorldById } from '@/data/worlds';
 import {
@@ -21,15 +34,100 @@ import {
   awakenBossFsm,
   computeBossPhase,
   createBossFsm,
+  getBossVariantConfig,
   stepBossFsm,
 } from '@/entities/BossFsm';
 import {
+  CHARGER_STUN_MS,
+  CHARGER_TELEGRAPH_MS,
+  classifyShieldAttackSide,
+  computeHopperStompBounce,
+  computeSpikySpeedMultiplier,
   computeThrowArcVelocity,
+  createChargerFsm,
+  createEnemyBehavior,
+  createHopperFsm,
+  HOPPER_PAUSE_MS,
+  HOPPER_SUPER_BOUNCE_VELOCITY,
   nextShellStateOnPlayerHit,
+  resolveChargerPlayerHit,
+  resolveEnemyTextureKey,
+  resolveShieldGuardPlayerHit,
+  resolveShieldGuardShellHit,
+  resolveSpikyPlayerHit,
+  SPIKY_GLORIA_SLOW_FACTOR,
+  stepChargerFsm,
+  stepHopperFsm,
 } from '@/entities/EnemyBehaviors';
 import bootSceneSource from '@/scenes/BootScene.ts?raw';
 import levelSceneSource from '@/scenes/LevelScene.ts?raw';
-import { MemoryStorage, SaveSystem } from '@/systems/SaveSystem';
+import uiSceneSource from '@/scenes/UIScene.ts?raw';
+import {
+  computeComboPitchHz,
+  MUSIC_TRACKS,
+  resolveWorldMusicTrack,
+  RetroAudioSystem,
+} from '@/systems/AudioSystem';
+import {
+  createComboState,
+  registerComboHit,
+  resetComboState,
+} from '@/systems/ComboSystem';
+import {
+  activateTimedSwitch,
+  createCrumblingPlatformState,
+  createTimedSwitchState,
+  DEFAULT_CRUMBLE_RESPAWN_MS,
+  DEFAULT_CRUMBLE_SHAKE_MS,
+  DEFAULT_TIMED_SWITCH_DURATION_MS,
+  stepCrumblingPlatform,
+  stepTimedSwitch,
+  TIMED_SWITCH_WARNING_MS,
+  triggerCrumble,
+} from '@/systems/EnvironmentalMechanics';
+import {
+  computeLevelMedals,
+  computeLevelMedalsFromRecord,
+  countLevelTotals,
+} from '@/systems/LevelMedals';
+import {
+  armIronicPose,
+  createPersonalityPoseState,
+  PERSONALITY_POSE_DEFS,
+  selectPersonalityAnimation,
+  triggerPersonalityPose,
+} from '@/systems/PersonalityPoses';
+import {
+  CAMERA_FLASH_DURATION_MS,
+  CAMERA_FLASH_MAX_SHOTS,
+  computeCameraFlashZone,
+  computePowerUpHudStatus,
+  computeStarAuraColor,
+  computeStarSprintSpeed,
+  consumeCameraFlashShot,
+  createCameraFlashState,
+  createStarSprintState,
+  grantCameraFlash,
+  grantStarSprint,
+  isCameraFlashActive,
+  isPointInFlashZone,
+  isStarSprintActive,
+  STAR_SPRINT_DURATION_MS,
+  STAR_SPRINT_SPEED_MULTIPLIER,
+} from '@/systems/PowerUps';
+import {
+  adaptHpToMaxHp,
+  getMaxHpForMode,
+  RELAX_MAX_HP,
+  resolvePitFallOutcome,
+  STANDARD_MAX_HP,
+} from '@/systems/RelaxMode';
+import {
+  CURRENT_SAVE_VERSION,
+  MemoryStorage,
+  SAVE_STORAGE_KEY,
+  SaveSystem,
+} from '@/systems/SaveSystem';
 
 describe('HD 16-Bit Resolution & Tile Grid', () => {
   it('uses 960x540 HD canvas with 32x32 tile size', () => {
@@ -276,8 +374,8 @@ describe('ART-1b HD-2D Environment, Parallax & Atmosphere', () => {
   });
 
   it('loads 64x64 HD tileset and collectibles with LINEAR filtering in BootScene', () => {
-    expect(bootSceneSource).toContain("'/assets/worlds/world1_tiles.png'");
-    expect(bootSceneSource).toContain("'/assets/objects/collectibles.png'");
+    expect(bootSceneSource).toContain("'assets/worlds/world1_tiles.png'");
+    expect(bootSceneSource).toContain("'assets/objects/collectibles.png'");
     expect(bootSceneSource).not.toContain('frameWidth: 32');
     expect(bootSceneSource).not.toMatch(/PIXEL_ART_KEYS\s*=\s*\[\s*'collectibles'/);
   });
@@ -487,5 +585,1328 @@ describe('Task 4.1 — World 1 Completion (Levels 1-2, 1-3 & Boss FSM)', () => {
     expect(overloadStep.action).toBe('shield_overload');
     expect(overloadStep.fsm.state).toBe('vulnerable');
     expect(overloadStep.fsm.shieldKind).toBeNull();
+  });
+});
+
+function assertWorldLevelIntegrity(lvl: LevelDefinition, expectedWorldId: number): void {
+  expect(lvl.worldId).toBe(expectedWorldId);
+  expect(lvl.platforms.length).toBeGreaterThanOrEqual(15);
+  for (const p of lvl.platforms) {
+    expect(p.x % TILE_SIZE).toBe(0);
+    expect(p.y % TILE_SIZE).toBe(0);
+    expect(p.width % TILE_SIZE).toBe(0);
+    expect(p.height % TILE_SIZE).toBe(0);
+  }
+
+  for (const b of lvl.interactiveBlocks ?? []) {
+    expect(b.x % 16).toBe(0);
+    expect(b.y % 16).toBe(0);
+  }
+
+  expect(lvl.movingPlatforms.length).toBeGreaterThanOrEqual(3);
+  expect(lvl.enemies.length).toBeGreaterThanOrEqual(8);
+  expect(lvl.secretZones.length).toBeGreaterThanOrEqual(1);
+  expect(lvl.mechanisms.length).toBeGreaterThanOrEqual(1);
+  expect(lvl.checkpoints.length).toBeGreaterThanOrEqual(2);
+  expect(lvl.introDialogue.length).toBeGreaterThan(0);
+  expect(lvl.outroDialogue.length).toBeGreaterThan(0);
+
+  const souvenirs = lvl.collectibles.filter((c) => c.kind === 'souvenir');
+  expect(souvenirs).toHaveLength(3);
+  for (const s of souvenirs) {
+    expect(s.description).toContain('[TODO_PERSONALIZE]');
+  }
+
+  expect(lvl.spawn.x).toBeGreaterThan(0);
+  expect(lvl.spawn.x).toBeLessThan(lvl.width);
+  expect(lvl.journeyStar.x).toBeGreaterThan(lvl.spawn.x);
+  expect(lvl.journeyStar.x).toBeLessThan(lvl.width);
+  expect(lvl.journeyStar.y).toBeGreaterThan(0);
+  expect(lvl.journeyStar.y).toBeLessThan(lvl.height);
+}
+
+describe('GP-2 — Unlockable Abilities & SaveSystem Migration', () => {
+  it('migrates legacy v1 saves safely without losing progress and unlocks world-appropriate abilities', () => {
+    const storage = new MemoryStorage();
+    // Legacy v1 save (no unlockedAbilityIds field) with World 1 only
+    storage.setItem(
+      SAVE_STORAGE_KEY,
+      JSON.stringify({
+        version: 1,
+        lastPlayedCharacter: 'gloria',
+        unlockedWorldIds: [1],
+        levels: {
+          world1_level1: {
+            completed: true,
+            stars: 1,
+            bestCoins: 20,
+            souvenirs: ['souvenir_streaming'],
+            bestTimeSeconds: 120,
+          },
+        },
+      }),
+    );
+
+    const sys = new SaveSystem(storage);
+    const migrated = sys.loadSave();
+    expect(migrated.version).toBe(CURRENT_SAVE_VERSION);
+    expect(migrated.lastPlayedCharacter).toBe('gloria');
+    expect(migrated.levels['world1_level1']?.bestCoins).toBe(20);
+    expect(migrated.unlockedAbilityIds).toEqual(['explorer_pulse', 'strategic_connection']);
+    expect(sys.hasAbility('double_jump')).toBe(false);
+    expect(sys.hasAbility('tactical_map')).toBe(false);
+
+    // Legacy v1 save that already unlocked World 2 auto-grants World 2 abilities
+    const storageW2 = new MemoryStorage();
+    storageW2.setItem(
+      SAVE_STORAGE_KEY,
+      JSON.stringify({
+        version: 1,
+        lastPlayedCharacter: 'matteo',
+        unlockedWorldIds: [1, 2],
+        levels: {
+          world1_level3: {
+            completed: true,
+            stars: 1,
+            bestCoins: 24,
+            souvenirs: ['souvenir_first_hug'],
+            bestTimeSeconds: 185,
+          },
+        },
+      }),
+    );
+
+    const sysW2 = new SaveSystem(storageW2);
+    const migratedW2 = sysW2.loadSave();
+    expect(migratedW2.version).toBe(CURRENT_SAVE_VERSION);
+    expect(migratedW2.unlockedAbilityIds).toContain('double_jump');
+    expect(migratedW2.unlockedAbilityIds).toContain('tactical_map');
+    expect(sysW2.isLevelUnlocked('world2_level1')).toBe(true);
+    expect(sysW2.isLevelUnlocked('world2_level2')).toBe(false);
+  });
+
+  it('unlocks Double Jump and Tactical Map when completing 1-3 and progresses 2-1 -> 2-2', () => {
+    const sys = new SaveSystem(new MemoryStorage());
+    expect(getAbilitiesUnlockedForWorlds([1])).toEqual([
+      'explorer_pulse',
+      'strategic_connection',
+    ]);
+    expect(formatCharacterHudAbilityHint('matteo', sys.getUnlockedAbilities())).toBe('[E] Esplora');
+    expect(formatCharacterHudAbilityHint('gloria', sys.getUnlockedAbilities())).toBe(
+      '[E] Strategia',
+    );
+
+    // Completing 1-3 unlocks World 2 + Double Jump + Tactical Map
+    sys.saveLevelCompletion({
+      levelId: 'world1_level3',
+      worldId: 1,
+      coins: 21,
+      souvenirs: ['souvenir_first_hug'],
+      timeSeconds: 175,
+    });
+    expect(sys.hasAbility('double_jump')).toBe(true);
+    expect(sys.hasAbility('tactical_map')).toBe(true);
+    expect(formatCharacterHudAbilityHint('matteo', sys.getUnlockedAbilities())).toContain(
+      'Doppio Salto',
+    );
+    expect(formatCharacterHudAbilityHint('gloria', sys.getUnlockedAbilities())).toContain('Mappa');
+    expect(sys.isLevelUnlocked('world2_level1')).toBe(true);
+    expect(sys.isLevelUnlocked('world2_level2')).toBe(false);
+    expect(sys.getFurthestUnlockedLevelId(2)).toBe('world2_level1');
+
+    // Completing 2-1 unlocks 2-2
+    sys.saveLevelCompletion({
+      levelId: 'world2_level1',
+      worldId: 2,
+      coins: 19,
+      souvenirs: ['souvenir_tuscany_road'],
+      timeSeconds: 155,
+    });
+    expect(sys.isLevelUnlocked('world2_level2')).toBe(true);
+    expect(sys.getFurthestUnlockedLevelId(2)).toBe('world2_level2');
+    expect(sys.getGlobalFurthestUnlockedLevelId()).toBe('world2_level2');
+    expect(sys.loadSave().unlockedWorldIds).toEqual([1, 2]);
+
+    // Completing 2-2 does NOT unlock World 3 yet (reserving 2-3 + Boss for next task)
+    sys.saveLevelCompletion({
+      levelId: 'world2_level2',
+      worldId: 2,
+      coins: 23,
+      souvenirs: ['souvenir_borgo_alley'],
+      timeSeconds: 180,
+    });
+    expect(sys.loadSave().unlockedWorldIds).toEqual([1, 2]);
+  });
+
+  it('enforces Matteo Double Jump rules while respecting Coyote Time and Jump Buffer', () => {
+    // Valid mid-air double jump for Matteo when unlocked, outside coyote window, with buffered jump
+    expect(
+      canPerformDoubleJump({
+        characterId: 'matteo',
+        hasDoubleJump: true,
+        isGrounded: false,
+        canCoyoteJump: false,
+        airJumpsRemaining: 1,
+        hasBufferedJump: true,
+      }),
+    ).toBe(true);
+
+    // Must NOT consume double jump if still within Coyote Time or grounded
+    expect(
+      canPerformDoubleJump({
+        characterId: 'matteo',
+        hasDoubleJump: true,
+        isGrounded: false,
+        canCoyoteJump: true,
+        airJumpsRemaining: 1,
+        hasBufferedJump: true,
+      }),
+    ).toBe(false);
+
+    // Must NOT trigger without buffered jump press, without unlock, for Gloria, or when air jump spent
+    expect(
+      canPerformDoubleJump({
+        characterId: 'matteo',
+        hasDoubleJump: true,
+        isGrounded: false,
+        canCoyoteJump: false,
+        airJumpsRemaining: 1,
+        hasBufferedJump: false,
+      }),
+    ).toBe(false);
+    expect(
+      canPerformDoubleJump({
+        characterId: 'matteo',
+        hasDoubleJump: false,
+        isGrounded: false,
+        canCoyoteJump: false,
+        airJumpsRemaining: 1,
+        hasBufferedJump: true,
+      }),
+    ).toBe(false);
+    expect(
+      canPerformDoubleJump({
+        characterId: 'gloria',
+        hasDoubleJump: true,
+        isGrounded: false,
+        canCoyoteJump: false,
+        airJumpsRemaining: 1,
+        hasBufferedJump: true,
+      }),
+    ).toBe(false);
+    expect(
+      canPerformDoubleJump({
+        characterId: 'matteo',
+        hasDoubleJump: true,
+        isGrounded: false,
+        canCoyoteJump: false,
+        airJumpsRemaining: 0,
+        hasBufferedJump: true,
+      }),
+    ).toBe(false);
+  });
+
+  it('computes Gloria Tactical Map 3-second slowdown accurately within radius', () => {
+    const startMs = 5000;
+    const untilMs = startMs + TACTICAL_MAP_DURATION_MS;
+    expect(TACTICAL_MAP_DURATION_MS).toBe(3000);
+
+    // Active & within radius -> slowed
+    expect(computeTacticalTimeScale(startMs + 1000, untilMs, 220)).toBe(TACTICAL_MAP_SLOW_FACTOR);
+    expect(computeTacticalTimeScale(startMs + 2999, untilMs, TACTICAL_MAP_RADIUS)).toBe(
+      TACTICAL_MAP_SLOW_FACTOR,
+    );
+
+    // Outside radius -> normal speed
+    expect(computeTacticalTimeScale(startMs + 1000, untilMs, TACTICAL_MAP_RADIUS + 10)).toBe(1.0);
+
+    // Expired -> normal speed
+    expect(computeTacticalTimeScale(untilMs, untilMs, 100)).toBe(1.0);
+  });
+});
+
+describe('Task 4.2a — World 2 (Tuscany) Multi-Tileset & Levels 2-1, 2-2 Integrity', () => {
+  it('loads world2_tiles in BootScene and registers 2-1 and 2-2 with multi-tileset support in LevelScene', () => {
+    expect(bootSceneSource).toContain("'assets/worlds/world2_tiles.png'");
+    expect(levelSceneSource).toContain('world2_level1: WORLD2_LEVEL1');
+    expect(levelSceneSource).toContain('world2_level2: WORLD2_LEVEL2');
+    expect(levelSceneSource).toContain('this.tilesetKey');
+
+    const world2 = getWorldById(2);
+    expect(world2?.name).toBe('The First Escape');
+    expect(world2?.levels.map((l) => l.id)).toEqual([
+      'world2_level1',
+      'world2_level2',
+      'world2_level3',
+    ]);
+    expect(world2?.levels[0].implemented).toBe(true);
+    expect(world2?.levels[1].implemented).toBe(true);
+    expect(world2?.levels[2].implemented).toBe(true);
+    expect(getNextLevelInWorld('world2_level1')?.id).toBe('world2_level2');
+    expect(getNextLevelInWorld('world2_level2')?.id).toBe('world2_level3');
+    expect(getNextLevelInWorld('world2_level3')).toBeUndefined();
+  });
+
+  it('validates 32x32 structure, souvenirs with [TODO_PERSONALIZE], enemies, and secrets for 2-1 and 2-2', () => {
+    expect(WORLD2_LEVEL1.id).toBe('world2_level1');
+    expect(WORLD2_LEVEL1.name).toBe('Tuscan Hills');
+    assertWorldLevelIntegrity(WORLD2_LEVEL1, 2);
+
+    expect(WORLD2_LEVEL2.id).toBe('world2_level2');
+    expect(WORLD2_LEVEL2.name).toBe('Sunset Borgo');
+    assertWorldLevelIntegrity(WORLD2_LEVEL2, 2);
+
+    // 2-2 highlights Gloria's Tactical Map with turrets, throwers, traps, and multiple hidden blocks & secret zones
+    expect(WORLD2_LEVEL2.enemies.some((e) => e.kind === 'turret')).toBe(true);
+    expect(WORLD2_LEVEL2.enemies.some((e) => e.kind === 'thrower')).toBe(true);
+    expect(WORLD2_LEVEL2.hazards.length).toBeGreaterThanOrEqual(4);
+    expect((WORLD2_LEVEL2.interactiveBlocks ?? []).filter((b) => b.hidden).length).toBeGreaterThanOrEqual(
+      3,
+    );
+    expect(WORLD2_LEVEL2.secretZones.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('resolves dev-only debug level jumps and unlockAll toggle without affecting production', () => {
+    expect(resolveDebugLevelId(WORLDS, '?level=2-1', true)).toBe('world2_level1');
+    expect(resolveDebugLevelId(WORLDS, '?level=world2_level2', true)).toBe('world2_level2');
+    expect(resolveDebugLevelId(WORLDS, '?level=world2_level3', true)).toBe('world2_level3');
+    expect(resolveDebugLevelId(WORLDS, '?level=world3_level1', true)).toBeNull();
+    expect(resolveDebugLevelId(WORLDS, '?level=2-1', false)).toBeNull();
+
+    setDebugUnlockAll(false);
+    expect(isDebugUnlockAll('?unlockAll=1')).toBe(true);
+    expect(isDebugUnlockAll('')).toBe(false);
+    setDebugUnlockAll(true);
+    expect(isDebugUnlockAll('')).toBe(true);
+    setDebugUnlockAll(false);
+  });
+});
+
+describe('Task 4.2b — World 2 Completion (Level 2-3, Tuscan Boss Variant & World 3 Unlock)', () => {
+  it('validates 32x32 integrity, abilities showcase, souvenirs, and boss arena for Level 2-3', () => {
+    expect(WORLD2_LEVEL3.id).toBe('world2_level3');
+    expect(WORLD2_LEVEL3.code).toBe('2-3');
+    expect(WORLD2_LEVEL3.name).toBe('Cypress Ridge & Boss');
+    expect(levelSceneSource).toContain('world2_level3: WORLD2_LEVEL3');
+    assertWorldLevelIntegrity(WORLD2_LEVEL3, 2);
+
+    // Must feature all 4 enemy archetypes & Scudo Luce + hidden blocks
+    const enemyKinds = new Set(WORLD2_LEVEL3.enemies.map((e) => e.kind));
+    expect(enemyKinds.has('shell_turtle')).toBe(true);
+    expect(enemyKinds.has('thrower')).toBe(true);
+    expect(enemyKinds.has('turret')).toBe(true);
+    expect(enemyKinds.has('lag_drone')).toBe(true);
+
+    const blocks = WORLD2_LEVEL3.interactiveBlocks ?? [];
+    expect(blocks.some((b) => b.reward === 'shield')).toBe(true);
+    expect(blocks.some((b) => b.hidden === true)).toBe(true);
+    expect(WORLD2_LEVEL3.secretZones.length).toBeGreaterThanOrEqual(2);
+
+    // Boss arena & barrier sealing 3rd Souvenir + Journey Star
+    const boss = WORLD2_LEVEL3.boss;
+    expect(boss).toBeDefined();
+    expect(boss?.kind).toBe('tuscan_sentinel');
+    expect(boss?.maxHp).toBe(6);
+    expect(boss!.triggerX).toBeGreaterThan(WORLD2_LEVEL3.checkpoints[1].x);
+    expect(boss!.barrierX).toBeGreaterThan(boss!.x);
+    expect(boss!.barrierX).toBeLessThan(WORLD2_LEVEL3.journeyStar.x);
+
+    const souvenirs = WORLD2_LEVEL3.collectibles.filter((c) => c.kind === 'souvenir');
+    expect(souvenirs[2].x).toBeGreaterThan(boss!.barrierX);
+    expect(souvenirs[2].x).toBeLessThan(WORLD2_LEVEL3.journeyStar.x);
+
+    // Boss intro & defeat dialogue keep [TODO_PERSONALIZE] placeholders
+    expect(boss!.introDialogue.some((l) => l.text.includes('[TODO_PERSONALIZE'))).toBe(true);
+    expect(boss!.defeatDialogue.some((l) => l.text.includes('[TODO_PERSONALIZE'))).toBe(true);
+  });
+
+  it('provides distinct thematic Boss variant configs for World 1 and World 2', () => {
+    const w1 = getBossVariantConfig('lockdown_buffer');
+    const w2 = getBossVariantConfig('tuscan_sentinel');
+
+    expect(w1.kind).toBe('lockdown_buffer');
+    expect(w2.kind).toBe('tuscan_sentinel');
+    expect(w2.palette.auraColor).not.toBe(w1.palette.auraColor);
+    expect(w2.palette.barrierFill).not.toBe(w1.palette.barrierFill);
+    expect(w2.palette.defeatBanner).not.toBe(w1.palette.defeatBanner);
+    expect(w2.shields.matteoLabel).not.toBe(w1.shields.matteoLabel);
+    expect(w2.shields.gloriaLabel).not.toBe(w1.shields.gloriaLabel);
+
+    // Tuscan Sentinel fires faster bolts & lofted high arcs tailored for Double Jump & Tactical Map
+    expect(w2.attack.highArcVolley).toBe(true);
+    expect(w2.attack.arcVy).toBeLessThan(w1.attack.arcVy);
+    expect(w2.attack.linearVx).toBeGreaterThan(w1.attack.linearVx);
+    expect(w2.attack.chargeSpeeds[2]).toBeGreaterThan(w1.attack.chargeSpeeds[2]);
+  });
+
+  it('progresses World 2 sequentially 2-1 -> 2-2 -> 2-3 and unlocks World 3 after 2-3', () => {
+    const sys = new SaveSystem(new MemoryStorage());
+
+    // Unlock World 2 by finishing 1-3
+    sys.saveLevelCompletion({
+      levelId: 'world1_level3',
+      worldId: 1,
+      coins: 20,
+      souvenirs: ['souvenir_first_hug'],
+      timeSeconds: 180,
+    });
+    expect(sys.isLevelUnlocked('world2_level1')).toBe(true);
+    expect(sys.isLevelUnlocked('world2_level2')).toBe(false);
+    expect(sys.isLevelUnlocked('world2_level3')).toBe(false);
+    expect(sys.loadSave().unlockedWorldIds).toEqual([1, 2]);
+
+    // Complete 2-1 -> unlocks 2-2 only
+    sys.saveLevelCompletion({
+      levelId: 'world2_level1',
+      worldId: 2,
+      coins: 18,
+      souvenirs: ['souvenir_tuscany_road'],
+      timeSeconds: 150,
+    });
+    expect(sys.isLevelUnlocked('world2_level2')).toBe(true);
+    expect(sys.isLevelUnlocked('world2_level3')).toBe(false);
+    expect(sys.getFurthestUnlockedLevelId(2)).toBe('world2_level2');
+    expect(sys.loadSave().unlockedWorldIds).toEqual([1, 2]);
+
+    // Complete 2-2 -> unlocks 2-3 (World 3 still locked!)
+    sys.saveLevelCompletion({
+      levelId: 'world2_level2',
+      worldId: 2,
+      coins: 22,
+      souvenirs: ['souvenir_borgo_alley'],
+      timeSeconds: 170,
+    });
+    expect(sys.isLevelUnlocked('world2_level3')).toBe(true);
+    expect(sys.getFurthestUnlockedLevelId(2)).toBe('world2_level3');
+    expect(sys.getGlobalFurthestUnlockedLevelId()).toBe('world2_level3');
+    expect(sys.loadSave().unlockedWorldIds).toEqual([1, 2]);
+
+    // Complete 2-3 -> unlocks World 3 ("Building Our World")!
+    sys.saveLevelCompletion({
+      levelId: 'world2_level3',
+      worldId: 2,
+      coins: 26,
+      souvenirs: ['souvenir_cypress_ridge', 'souvenir_tuscan_tower', 'souvenir_tuscan_farewell'],
+      timeSeconds: 205,
+    });
+    expect(sys.loadSave().unlockedWorldIds).toEqual([1, 2, 3]);
+    expect(sys.isLevelUnlocked('world3_level1')).toBe(true);
+  });
+});
+
+describe('GP-3a — Environmental Mechanics, Stomp/Shell Combo & Per-World Audio', () => {
+  it('escalates Stomp & Shell combos through x2, x3, x4 (+1 HP if hurt, extra coins at max HP) and resets cleanly', () => {
+    let combo = createComboState();
+
+    // Hit 1: normal hit
+    let res = registerComboHit(combo, { hp: 2, maxHp: 3 });
+    combo = res.nextState;
+    expect(res.step).toBe(1);
+    expect(res.isCombo).toBe(false);
+    expect(res.label).toBeNull();
+    expect(res.extraCoins).toBe(0);
+    expect(res.healAmount).toBe(0);
+
+    // Hit 2: x2 -> +2 extra coins
+    res = registerComboHit(combo, { hp: 2, maxHp: 3 });
+    combo = res.nextState;
+    expect(res.step).toBe(2);
+    expect(res.isCombo).toBe(true);
+    expect(res.label).toContain('x2');
+    expect(res.extraCoins).toBe(2);
+    expect(res.healAmount).toBe(0);
+
+    // Hit 3: x3 -> +4 extra coins
+    res = registerComboHit(combo, { hp: 2, maxHp: 3 });
+    combo = res.nextState;
+    expect(res.step).toBe(3);
+    expect(res.isCombo).toBe(true);
+    expect(res.label).toContain('x3');
+    expect(res.extraCoins).toBe(4);
+    expect(res.healAmount).toBe(0);
+
+    // Hit 4 when below maxHp -> grants +1 HP bonus!
+    res = registerComboHit(combo, { hp: 2, maxHp: 3 });
+    combo = res.nextState;
+    expect(res.step).toBe(4);
+    expect(res.isCombo).toBe(true);
+    expect(res.label).toContain('x4');
+    expect(res.label).toContain('+1 ♥');
+    expect(res.healAmount).toBe(1);
+    expect(res.extraCoins).toBe(0);
+
+    // Hit 5 when already at maxHp -> grants extra coins instead of wasted heal
+    res = registerComboHit(combo, { hp: 3, maxHp: 3 });
+    expect(res.step).toBe(5);
+    expect(res.healAmount).toBe(0);
+    expect(res.extraCoins).toBeGreaterThanOrEqual(6);
+    expect(res.pitchStep).toBe(5);
+
+    // Ground reset clears combo count
+    expect(resetComboState().count).toBe(0);
+  });
+
+  it('transitions crumbling platforms through solid -> shaking (~550ms) -> collapsed -> respawned (~3.2s)', () => {
+    expect(DEFAULT_CRUMBLE_SHAKE_MS).toBe(550);
+    expect(DEFAULT_CRUMBLE_RESPAWN_MS).toBe(3200);
+
+    let state = createCrumblingPlatformState();
+    expect(state.phase).toBe('solid');
+
+    // Trigger on top contact at t = 1000ms
+    const trig = triggerCrumble(state, 1000);
+    expect(trig.started).toBe(true);
+    state = trig.state;
+    expect(state.phase).toBe('shaking');
+    expect(state.phaseUntilMs).toBe(1550);
+
+    // Re-trigger while already shaking is ignored
+    expect(triggerCrumble(state, 1200).started).toBe(false);
+
+    // Still shaking at t = 1549ms
+    let step = stepCrumblingPlatform(state, 1549);
+    expect(step.event).toBe('none');
+    expect(step.state.phase).toBe('shaking');
+
+    // Collapses at t = 1550ms
+    step = stepCrumblingPlatform(state, 1550);
+    state = step.state;
+    expect(step.event).toBe('collapsed');
+    expect(state.phase).toBe('collapsed');
+    expect(state.phaseUntilMs).toBe(1550 + 3200);
+
+    // Still collapsed at t = 4749ms
+    step = stepCrumblingPlatform(state, 4749);
+    expect(step.event).toBe('none');
+    expect(step.state.phase).toBe('collapsed');
+
+    // Respawns cleanly at t = 4750ms
+    step = stepCrumblingPlatform(state, 4750);
+    state = step.state;
+    expect(step.event).toBe('respawned');
+    expect(state.phase).toBe('solid');
+  });
+
+  it('drives timedSwitches countdown, emits warning audio ticks in the final 2s, and expires cleanly', () => {
+    expect(DEFAULT_TIMED_SWITCH_DURATION_MS).toBe(6000);
+    expect(TIMED_SWITCH_WARNING_MS).toBe(2000);
+
+    let state = createTimedSwitchState(6000);
+    expect(state.active).toBe(false);
+
+    const act = activateTimedSwitch(state, 1000);
+    expect(act.activated).toBe(true);
+    state = act.state;
+    expect(state.active).toBe(true);
+    expect(state.expiresAtMs).toBe(7000);
+
+    // Cannot re-trigger while active
+    expect(activateTimedSwitch(state, 2000).activated).toBe(false);
+
+    // Mid-countdown (3.5s left): active, no warning ticks yet
+    let step = stepTimedSwitch(state, 3500);
+    state = step.state;
+    expect(step.remainingMs).toBe(3500);
+    expect(step.warningActive).toBe(false);
+    expect(step.shouldPlayTick).toBe(false);
+    expect(step.expired).toBe(false);
+
+    // Entering final 2 seconds (t = 5000..6999): emits multiple discrete audio ticks
+    let tickCount = 0;
+    for (let t = 5000; t < 7000; t += 100) {
+      step = stepTimedSwitch(state, t);
+      state = step.state;
+      expect(step.warningActive).toBe(true);
+      if (step.shouldPlayTick) tickCount++;
+    }
+    expect(tickCount).toBeGreaterThanOrEqual(4);
+
+    // Expires at t = 7000ms and can be re-activated afterward
+    step = stepTimedSwitch(state, 7000);
+    state = step.state;
+    expect(step.expired).toBe(true);
+    expect(state.active).toBe(false);
+    expect(activateTimedSwitch(state, 7200).activated).toBe(true);
+  });
+
+  it('defines distinct chiptune tracks for world1, world2, and boss plus rising combo pitch and SFX', () => {
+    expect(resolveWorldMusicTrack(1)).toBe('world1');
+    expect(resolveWorldMusicTrack(2)).toBe('world2');
+
+    const w1 = MUSIC_TRACKS.world1;
+    const w2 = MUSIC_TRACKS.world2;
+    const boss = MUSIC_TRACKS.boss;
+    expect(w1.melody).not.toEqual(w2.melody);
+    expect(w1.melody).not.toEqual(boss.melody);
+    expect(w2.melody).not.toEqual(boss.melody);
+    expect(boss.stepMs).toBeLessThan(w2.stepMs);
+    expect(w2.stepMs).toBeLessThan(w1.stepMs);
+
+    // Combo pitch rises strictly across steps 1 -> 6
+    const pitches = [1, 2, 3, 4, 5, 6].map((s) => computeComboPitchHz(s));
+    for (let i = 1; i < pitches.length; i++) {
+      expect(pitches[i]).toBeGreaterThan(pitches[i - 1]);
+    }
+
+    // AudioSystem track lifecycle & SFX methods execute safely in headless environment
+    const audio = new RetroAudioSystem();
+    expect(audio.getCurrentTrack()).toBeNull();
+    audio.startMusic('world1');
+    expect(audio.getCurrentTrack()).toBe('world1');
+    audio.startMusic('boss');
+    expect(audio.getCurrentTrack()).toBe('boss');
+    audio.startMusic('world2');
+    expect(audio.getCurrentTrack()).toBe('world2');
+
+    // Mute stops active timer; unmute resumes desired track
+    audio.toggleMute();
+    expect(audio.getCurrentTrack()).toBeNull();
+    audio.toggleMute();
+    expect(audio.getCurrentTrack()).toBe('world2');
+
+    expect(() => {
+      audio.playSpring();
+      audio.playCrumble();
+      audio.playCombo(2);
+      audio.playCombo(4);
+      audio.playTimerTick(false);
+      audio.playTimerTick(true);
+      audio.playBossVictoryFanfare();
+    }).not.toThrow();
+
+    audio.stopMusic();
+    expect(audio.getCurrentTrack()).toBeNull();
+  });
+
+  it('integrates balanced springPads, crumblingPlatforms, and timedSwitches across 1-2, 1-3, 2-1, 2-2, and 2-3', () => {
+    expect(bootSceneSource).toContain("'assets/objects/environmental_mechanics.png'");
+    expect(uiSceneSource).toContain("'timer:status'");
+    expect(levelSceneSource).toContain("audioSystem.startMusic('boss')");
+    expect(levelSceneSource).toContain('audioSystem.playBossVictoryFanfare()');
+
+    const updatedLevels: LevelDefinition[] = [
+      WORLD1_LEVEL2,
+      WORLD1_LEVEL3,
+      WORLD2_LEVEL1,
+      WORLD2_LEVEL2,
+      WORLD2_LEVEL3,
+    ];
+
+    let totalTimedSwitches = 0;
+
+    for (const lvl of updatedLevels) {
+      const springs = lvl.springPads ?? [];
+      const crumblers = lvl.crumblingPlatforms ?? [];
+      const switches = lvl.timedSwitches ?? [];
+
+      expect(springs.length).toBeGreaterThanOrEqual(2);
+      expect(crumblers.length).toBeGreaterThanOrEqual(2);
+      expect(switches.length).toBeGreaterThanOrEqual(1);
+      totalTimedSwitches += switches.length;
+
+      for (const sp of springs) {
+        expect(sp.x % TILE_SIZE).toBe(0);
+        expect(sp.y % TILE_SIZE).toBe(0);
+        expect(sp.x).toBeGreaterThan(0);
+        expect(sp.x).toBeLessThan(lvl.width);
+        expect(sp.y).toBeGreaterThan(0);
+        expect(sp.y).toBeLessThan(lvl.height);
+      }
+
+      for (const cp of crumblers) {
+        expect(cp.x % TILE_SIZE).toBe(0);
+        expect(cp.y % TILE_SIZE).toBe(0);
+        expect(cp.width % TILE_SIZE).toBe(0);
+        expect(cp.height % TILE_SIZE).toBe(0);
+        expect(cp.x + cp.width).toBeLessThanOrEqual(lvl.width);
+      }
+
+      for (const sw of switches) {
+        expect(sw.x % TILE_SIZE).toBe(0);
+        expect(sw.y % TILE_SIZE).toBe(0);
+        const dur = sw.durationMs ?? DEFAULT_TIMED_SWITCH_DURATION_MS;
+        expect(dur).toBeGreaterThanOrEqual(5000);
+        expect(dur).toBeLessThanOrEqual(7000);
+        const hasTargets = (sw.platforms?.length ?? 0) > 0 || (sw.coins?.length ?? 0) > 0;
+        expect(hasTargets).toBe(true);
+        for (const p of sw.platforms ?? []) {
+          expect(p.x % TILE_SIZE).toBe(0);
+          expect(p.y % TILE_SIZE).toBe(0);
+          expect(p.width % TILE_SIZE).toBe(0);
+          expect(p.height % TILE_SIZE).toBe(0);
+        }
+      }
+
+      // Souvenirs remain intact (3 per level)
+      expect(lvl.collectibles.filter((c) => c.kind === 'souvenir')).toHaveLength(3);
+    }
+
+    expect(totalTimedSwitches).toBeGreaterThanOrEqual(2);
+  });
+});
+
+describe('GP-3b — Thematic Bestiary & 4 New Enemy Archetypes', () => {
+  it('handles spiky non-stompable contact and Gloria [E] slowdown cleanly', () => {
+    // Stomping a spiky enemy still hurts the player (unless invulnerable)
+    expect(resolveSpikyPlayerHit({ isStomp: true, isInvulnerable: false })).toBe('hurt');
+    expect(resolveSpikyPlayerHit({ isStomp: false, isInvulnerable: false })).toBe('hurt');
+    expect(resolveSpikyPlayerHit({ isStomp: true, isInvulnerable: true })).toBe('ignored');
+
+    // Gloria [E] slows spiky during window and restores speed afterward
+    const slowedUntil = 5000;
+    expect(computeSpikySpeedMultiplier(2000, slowedUntil)).toBe(SPIKY_GLORIA_SLOW_FACTOR);
+    expect(SPIKY_GLORIA_SLOW_FACTOR).toBeLessThan(0.5);
+    expect(computeSpikySpeedMultiplier(5000, slowedUntil)).toBe(1.0);
+
+    const spikyBehavior = createEnemyBehavior('spiky');
+    expect(spikyBehavior.initialFrame).toBe(5);
+    expect(spikyBehavior.onGloriaPulse?.(1000)?.outcome).toBe('slowed');
+  });
+
+  it('drives charger FSM through patrol -> sightline telegraph -> charge -> 2.5s stun -> recovery', () => {
+    expect(CHARGER_STUN_MS).toBe(2500);
+
+    let fsm = createChargerFsm(-1);
+    expect(fsm.state).toBe('patrol');
+
+    // Player behind charger does NOT trigger telegraph
+    let step = stepChargerFsm(fsm, {
+      nowMs: 1000,
+      enemyX: 500,
+      enemyY: 600,
+      playerX: 640, // behind (facing -1)
+      playerY: 600,
+      patrolMinX: 300,
+      patrolMaxX: 700,
+      blockedLeft: false,
+      blockedRight: false,
+      atPlatformEdge: false,
+    });
+    fsm = step.fsm;
+    expect(fsm.state).toBe('patrol');
+    expect(step.event).toBe('none');
+
+    // Player enters line of sight in front -> telegraph
+    step = stepChargerFsm(fsm, {
+      nowMs: 1100,
+      enemyX: 500,
+      enemyY: 600,
+      playerX: 320,
+      playerY: 605,
+      patrolMinX: 300,
+      patrolMaxX: 700,
+      blockedLeft: false,
+      blockedRight: false,
+      atPlatformEdge: false,
+    });
+    fsm = step.fsm;
+    expect(fsm.state).toBe('telegraph');
+    expect(step.event).toBe('start_telegraph');
+    expect(resolveChargerPlayerHit(fsm.state, true)).toBe('blocked');
+    expect(resolveChargerPlayerHit(fsm.state, false)).toBe('hurt');
+
+    // After telegraph duration -> high-speed charge
+    step = stepChargerFsm(fsm, {
+      nowMs: 1100 + CHARGER_TELEGRAPH_MS,
+      enemyX: 500,
+      enemyY: 600,
+      playerX: 320,
+      playerY: 605,
+      patrolMinX: 300,
+      patrolMaxX: 700,
+      blockedLeft: false,
+      blockedRight: false,
+      atPlatformEdge: false,
+    });
+    fsm = step.fsm;
+    expect(fsm.state).toBe('charging');
+    expect(step.event).toBe('start_charge');
+    // Charging hurts even from above
+    expect(resolveChargerPlayerHit(fsm.state, true)).toBe('hurt');
+
+    // Hits wall or platform edge -> stunned for 2.5s and vulnerable to stomp!
+    const impactTime = 1100 + CHARGER_TELEGRAPH_MS + 350;
+    step = stepChargerFsm(fsm, {
+      nowMs: impactTime,
+      enemyX: 302,
+      enemyY: 600,
+      playerX: 350,
+      playerY: 540,
+      patrolMinX: 300,
+      patrolMaxX: 700,
+      blockedLeft: false,
+      blockedRight: false,
+      atPlatformEdge: true,
+    });
+    fsm = step.fsm;
+    expect(fsm.state).toBe('stunned');
+    expect(step.event).toBe('impact_stun');
+    expect(fsm.stateUntilMs).toBe(impactTime + CHARGER_STUN_MS);
+    expect(resolveChargerPlayerHit(fsm.state, true)).toBe('stomped');
+    expect(resolveChargerPlayerHit(fsm.state, false)).toBe('hurt');
+
+    // Still stunned just before 2.5s elapses, recovers & flips direction at 2.5s
+    step = stepChargerFsm(fsm, {
+      nowMs: impactTime + CHARGER_STUN_MS - 1,
+      enemyX: 302,
+      enemyY: 600,
+      playerX: 350,
+      playerY: 600,
+      patrolMinX: 300,
+      patrolMaxX: 700,
+      blockedLeft: false,
+      blockedRight: false,
+      atPlatformEdge: true,
+    });
+    expect(step.fsm.state).toBe('stunned');
+
+    step = stepChargerFsm(step.fsm, {
+      nowMs: impactTime + CHARGER_STUN_MS,
+      enemyX: 302,
+      enemyY: 600,
+      playerX: 350,
+      playerY: 600,
+      patrolMinX: 300,
+      patrolMaxX: 700,
+      blockedLeft: false,
+      blockedRight: false,
+      atPlatformEdge: true,
+    });
+    expect(step.event).toBe('recover');
+    expect(step.fsm.state).toBe('patrol');
+    expect(step.fsm.direction).toBe(1);
+  });
+
+  it('blocks frontal stomps & shells on shield_guard, while flanking behind or Gloria [E] disarm defeats it', () => {
+    // Facing left (-1): attacker to the left (x < enemyX) is 'front', to the right (x > enemyX) is 'back'
+    expect(classifyShieldAttackSide(500, -1, 460)).toBe('front');
+    expect(classifyShieldAttackSide(500, -1, 540)).toBe('back');
+
+    // Frontal stomp blocked; frontal shell deflected
+    expect(
+      resolveShieldGuardPlayerHit({
+        enemyX: 500,
+        enemyFacing: -1,
+        playerX: 470,
+        isStomp: true,
+        isDisarmed: false,
+      }),
+    ).toBe('blocked');
+    expect(
+      resolveShieldGuardShellHit({
+        enemyX: 500,
+        enemyFacing: -1,
+        shellX: 460,
+        isDisarmed: false,
+      }),
+    ).toBe('deflected');
+
+    // Rear stomp (e.g., Double Jump flank) & rear shell defeat shield_guard
+    expect(
+      resolveShieldGuardPlayerHit({
+        enemyX: 500,
+        enemyFacing: -1,
+        playerX: 535,
+        isStomp: true,
+        isDisarmed: false,
+      }),
+    ).toBe('stomped');
+    expect(
+      resolveShieldGuardShellHit({
+        enemyX: 500,
+        enemyFacing: -1,
+        shellX: 540,
+        isDisarmed: false,
+      }),
+    ).toBe('defeated');
+
+    // Disarmed by Gloria [E] -> vulnerable even from the front!
+    expect(
+      resolveShieldGuardPlayerHit({
+        enemyX: 500,
+        enemyFacing: -1,
+        playerX: 470,
+        isStomp: true,
+        isDisarmed: true,
+      }),
+    ).toBe('stomped');
+    expect(
+      resolveShieldGuardShellHit({
+        enemyX: 500,
+        enemyFacing: -1,
+        shellX: 460,
+        isDisarmed: true,
+      }),
+    ).toBe('defeated');
+
+    const guardBehavior = createEnemyBehavior('shield_guard');
+    expect(guardBehavior.initialFrame).toBe(7);
+    expect(guardBehavior.onGloriaPulse?.(1000)?.outcome).toBe('disarmed');
+  });
+
+  it('cycles hopper pauses & parabolic hops and awards a super-bounce when stomped mid-air', () => {
+    let fsm = createHopperFsm(-1, 1000, 400);
+    expect(fsm.state).toBe('paused');
+
+    // Waits during pause
+    let step = stepHopperFsm(fsm, {
+      nowMs: 1300,
+      isGrounded: true,
+      enemyX: 400,
+      patrolMinX: 300,
+      patrolMaxX: 500,
+      blockedLeft: false,
+      blockedRight: false,
+    });
+    expect(step.event).toBe('none');
+    expect(step.fsm.state).toBe('paused');
+
+    // Launches hop once pause elapses, flipping direction if at patrol edge
+    step = stepHopperFsm(step.fsm, {
+      nowMs: 1400,
+      isGrounded: true,
+      enemyX: 304,
+      patrolMinX: 300,
+      patrolMaxX: 500,
+      blockedLeft: false,
+      blockedRight: false,
+    });
+    fsm = step.fsm;
+    expect(step.event).toBe('hop');
+    expect(fsm.state).toBe('airborne');
+    expect(fsm.direction).toBe(1);
+
+    // Lands back into pause state
+    step = stepHopperFsm(fsm, {
+      nowMs: 1950,
+      isGrounded: true,
+      enemyX: 380,
+      patrolMinX: 300,
+      patrolMaxX: 500,
+      blockedLeft: false,
+      blockedRight: false,
+    });
+    expect(step.event).toBe('landed');
+    expect(step.fsm.state).toBe('paused');
+    expect(step.fsm.nextHopAtMs).toBe(1950 + HOPPER_PAUSE_MS);
+
+    // Grounded stomp = standard bounce; mid-air stomp = super-bounce!
+    const groundedBounce = computeHopperStompBounce(false);
+    expect(groundedBounce.isSuperBounce).toBe(false);
+    expect(groundedBounce.bounceVelocity).toBe(PHYSICS.STOMP_BOUNCE_VELOCITY);
+
+    const airBounce = computeHopperStompBounce(true);
+    expect(airBounce.isSuperBounce).toBe(true);
+    expect(airBounce.bounceVelocity).toBe(HOPPER_SUPER_BOUNCE_VELOCITY);
+    expect(airBounce.bounceVelocity).toBeLessThan(PHYSICS.STOMP_BOUNCE_VELOCITY);
+  });
+
+  it('selects per-world enemy spritesheets data-driven with BootScene preload and Worlds 3-8 fallback', () => {
+    expect(resolveEnemyTextureKey(1)).toBe('enemies');
+    expect(resolveEnemyTextureKey(2)).toBe('world2_enemies');
+    expect(resolveEnemyTextureKey(1, 'tuscany_borgo')).toBe('world2_enemies');
+    expect(resolveEnemyTextureKey(2, 'lockdown_tech')).toBe('enemies');
+    // Future Worlds 3-8 fall back cleanly until their sheets are registered
+    expect(resolveEnemyTextureKey(3)).toBe('enemies');
+    expect(resolveEnemyTextureKey(8)).toBe('enemies');
+
+    expect(getWorldById(1)?.enemyTheme).toBe('lockdown_tech');
+    expect(getWorldById(2)?.enemyTheme).toBe('tuscany_borgo');
+
+    expect(bootSceneSource).toContain("'assets/enemies/world2_enemies.png'");
+    expect(levelSceneSource).toContain('resolveEnemyTextureKey(');
+    expect(levelSceneSource).toContain('this.enemyTextureKey');
+    expect(levelSceneSource).toContain('enemy.handleGloriaPulse(');
+  });
+
+  it('updates enemy rosters in 1-2, 1-3 (tech spiky & hopper) and 2-1, 2-2, 2-3 (Tuscan cast)', () => {
+    // World 1: 1-2 and 1-3 introduce tech spiky and hopper
+    for (const lvl of [WORLD1_LEVEL2, WORLD1_LEVEL3]) {
+      const kinds = new Set(lvl.enemies.map((e) => e.kind));
+      expect(kinds.has('spiky')).toBe(true);
+      expect(kinds.has('hopper')).toBe(true);
+    }
+
+    // World 2: 2-1, 2-2, 2-3 showcase the Tuscan bestiary
+    const w2l1Kinds = new Set(WORLD2_LEVEL1.enemies.map((e) => e.kind));
+    expect(w2l1Kinds.has('charger')).toBe(true);
+    expect(w2l1Kinds.has('spiky')).toBe(true);
+    expect(w2l1Kinds.has('hopper')).toBe(true);
+
+    const w2l2Kinds = new Set(WORLD2_LEVEL2.enemies.map((e) => e.kind));
+    expect(w2l2Kinds.has('shield_guard')).toBe(true);
+    expect(w2l2Kinds.has('charger')).toBe(true);
+    expect(w2l2Kinds.has('spiky')).toBe(true);
+    expect(w2l2Kinds.has('hopper')).toBe(true);
+
+    const w2l3Kinds = new Set(WORLD2_LEVEL3.enemies.map((e) => e.kind));
+    expect(w2l3Kinds.has('charger')).toBe(true);
+    expect(w2l3Kinds.has('spiky')).toBe(true);
+    expect(w2l3Kinds.has('shield_guard')).toBe(true);
+    expect(w2l3Kinds.has('hopper')).toBe(true);
+
+    // Every enemy across all updated levels has valid coordinates & patrol bounds
+    for (const lvl of [WORLD1_LEVEL2, WORLD1_LEVEL3, WORLD2_LEVEL1, WORLD2_LEVEL2, WORLD2_LEVEL3]) {
+      for (const e of lvl.enemies) {
+        expect(e.x).toBeGreaterThan(0);
+        expect(e.x).toBeLessThan(lvl.width);
+        expect(e.y).toBeGreaterThan(0);
+        expect(e.y).toBeLessThan(lvl.height);
+        expect(e.patrolMinX).toBeLessThanOrEqual(e.patrolMaxX);
+        expect(e.x).toBeGreaterThanOrEqual(e.patrolMinX);
+        expect(e.x).toBeLessThanOrEqual(e.patrolMaxX);
+      }
+    }
+  });
+});
+
+describe('GP-4 — Modular LevelScene, Active Power-Ups, Personality Poses, Relax Mode & Medals', () => {
+  it('handles Camera Flash (camera_flash) duration, 5-shot counter, zone targeting and HUD status', () => {
+    expect(CAMERA_FLASH_DURATION_MS).toBe(12000);
+    expect(CAMERA_FLASH_MAX_SHOTS).toBe(5);
+
+    const empty = createCameraFlashState();
+    expect(isCameraFlashActive(empty, 1000)).toBe(false);
+    expect(consumeCameraFlashShot(empty, 1000).fired).toBe(false);
+
+    let state = grantCameraFlash(1000);
+    expect(isCameraFlashActive(state, 1000)).toBe(true);
+    expect(isCameraFlashActive(state, 12999)).toBe(true);
+    expect(isCameraFlashActive(state, 13000)).toBe(false);
+
+    // Consume all 5 shots cleanly
+    for (let s = 1; s <= CAMERA_FLASH_MAX_SHOTS; s++) {
+      const res = consumeCameraFlashShot(state, 1000 + s * 400);
+      expect(res.fired).toBe(true);
+      expect(res.state.shotsRemaining).toBe(CAMERA_FLASH_MAX_SHOTS - s);
+      expect(res.depleted).toBe(s === CAMERA_FLASH_MAX_SHOTS);
+      state = res.state;
+    }
+    expect(isCameraFlashActive(state, 4000)).toBe(false);
+    expect(consumeCameraFlashShot(state, 4100).fired).toBe(false);
+
+    // Horizontal flash zone in front of player (facing right and left)
+    const rightZone = computeCameraFlashZone(400, 500, 1);
+    expect(isPointInFlashZone(520, 500, rightZone)).toBe(true);
+    expect(isPointInFlashZone(360, 500, rightZone)).toBe(false); // behind
+    expect(isPointInFlashZone(520, 620, rightZone)).toBe(false); // too far vertically
+
+    const leftZone = computeCameraFlashZone(400, 500, -1);
+    expect(isPointInFlashZone(260, 490, leftZone)).toBe(true);
+    expect(isPointInFlashZone(450, 490, leftZone)).toBe(false); // behind
+
+    const activeFlash = grantCameraFlash(2000);
+    const hud = computePowerUpHudStatus(activeFlash, createStarSprintState(), 5000);
+    expect(hud.cameraFlash.active).toBe(true);
+    expect(hud.cameraFlash.shotsRemaining).toBe(5);
+    expect(hud.cameraFlash.remainingMs).toBe(9000);
+    expect(hud.starSprint.active).toBe(false);
+  });
+
+  it('handles Star Sprint (star_sprint) 7s invincibility, +20% speed, iridescent aura and star music override', () => {
+    expect(STAR_SPRINT_DURATION_MS).toBe(7000);
+    expect(STAR_SPRINT_SPEED_MULTIPLIER).toBeCloseTo(1.2, 5);
+
+    const star = grantStarSprint(1000);
+    expect(isStarSprintActive(star, 1000)).toBe(true);
+    expect(isStarSprintActive(star, 7999)).toBe(true);
+    expect(isStarSprintActive(star, 8000)).toBe(false);
+
+    expect(computeStarSprintSpeed(300, false)).toBe(300);
+    expect(computeStarSprintSpeed(300, true)).toBe(360);
+
+    // Aura color cycles through golden/iridescent palette
+    const c1 = computeStarAuraColor(0);
+    const c2 = computeStarAuraColor(110);
+    const c3 = computeStarAuraColor(220);
+    expect(new Set([c1, c2, c3]).size).toBe(3);
+
+    // Energetic Star Sprint music track exists and restores previous track cleanly
+    expect(MUSIC_TRACKS.star_sprint.stepMs).toBeLessThan(MUSIC_TRACKS.boss.stepMs);
+    const audio = new RetroAudioSystem();
+    audio.startMusic('world2');
+    expect(audio.getCurrentTrack()).toBe('world2');
+    audio.startStarMusic();
+    expect(audio.isStarMusicActive()).toBe(true);
+    expect(audio.getCurrentTrack()).toBe('star_sprint');
+    audio.endStarMusic();
+    expect(audio.isStarMusicActive()).toBe(false);
+    expect(audio.getCurrentTrack()).toBe('world2');
+    audio.stopMusic();
+  });
+
+  it('selects all 4 Personality Poses (frames 10 & 11) for Matteo and Gloria', () => {
+    expect(PERSONALITY_POSE_DEFS.matteo_photo).toMatchObject({ characterId: 'matteo', frame: 10 });
+    expect(PERSONALITY_POSE_DEFS.matteo_anxious).toMatchObject({ characterId: 'matteo', frame: 11 });
+    expect(PERSONALITY_POSE_DEFS.gloria_ironic).toMatchObject({ characterId: 'gloria', frame: 10 });
+    expect(PERSONALITY_POSE_DEFS.gloria_point).toMatchObject({ characterId: 'gloria', frame: 11 });
+    expect(bootSceneSource).toContain('PERSONALITY_POSE_DEFS');
+
+    // 1. Matteo photo pose on souvenir / camera_flash
+    let poseState = triggerPersonalityPose(createPersonalityPoseState(), 'matteo', 'photo', 1000);
+    let sel = selectPersonalityAnimation(poseState, {
+      characterId: 'matteo',
+      hp: 3,
+      maxHp: 3,
+      isGrounded: true,
+      speedX: 0,
+      isCrouching: false,
+      isHurt: false,
+      justJumped: false,
+      nowMs: 1200,
+    });
+    expect(sel.animKey).toBe('matteo_photo');
+
+    // 2. Matteo anxious idle when stationary with 1 HP
+    sel = selectPersonalityAnimation(createPersonalityPoseState(), {
+      characterId: 'matteo',
+      hp: 1,
+      maxHp: 3,
+      isGrounded: true,
+      speedX: 0,
+      isCrouching: false,
+      isHurt: false,
+      justJumped: false,
+      nowMs: 2500,
+    });
+    expect(sel.animKey).toBe('matteo_anxious');
+    // Not anxious when running or with >1 HP
+    expect(
+      selectPersonalityAnimation(createPersonalityPoseState(), {
+        characterId: 'matteo',
+        hp: 1,
+        maxHp: 3,
+        isGrounded: true,
+        speedX: 140,
+        isCrouching: false,
+        isHurt: false,
+        justJumped: false,
+        nowMs: 2600,
+      }).animKey,
+    ).toBeNull();
+    expect(
+      selectPersonalityAnimation(createPersonalityPoseState(), {
+        characterId: 'matteo',
+        hp: 2,
+        maxHp: 3,
+        isGrounded: true,
+        speedX: 0,
+        isCrouching: false,
+        isHurt: false,
+        justJumped: false,
+        nowMs: 2600,
+      }).animKey,
+    ).toBeNull();
+
+    // 3. Gloria ironic pose armed on damage/pit respawn, plays once grounded & still
+    poseState = armIronicPose(createPersonalityPoseState(), 3000);
+    // Still airborne -> waits
+    sel = selectPersonalityAnimation(poseState, {
+      characterId: 'gloria',
+      hp: 2,
+      maxHp: 3,
+      isGrounded: false,
+      speedX: 0,
+      isCrouching: false,
+      isHurt: false,
+      justJumped: false,
+      nowMs: 3400,
+    });
+    expect(sel.animKey).toBeNull();
+    // Lands & stands still -> gloria_ironic!
+    sel = selectPersonalityAnimation(sel.state, {
+      characterId: 'gloria',
+      hp: 2,
+      maxHp: 3,
+      isGrounded: true,
+      speedX: 0,
+      isCrouching: false,
+      isHurt: false,
+      justJumped: false,
+      nowMs: 3600,
+    });
+    expect(sel.animKey).toBe('gloria_ironic');
+
+    // 4. Gloria point pose on Tactical Map / mechanism activation
+    poseState = triggerPersonalityPose(createPersonalityPoseState(), 'gloria', 'point', 5000);
+    sel = selectPersonalityAnimation(poseState, {
+      characterId: 'gloria',
+      hp: 3,
+      maxHp: 3,
+      isGrounded: true,
+      speedX: 0,
+      isCrouching: false,
+      isHurt: false,
+      justJumped: false,
+      nowMs: 5200,
+    });
+    expect(sel.animKey).toBe('gloria_point');
+  });
+
+  it('migrates and persists Relax Mode (relaxMode) with 5 HP and painless pit respawn', () => {
+    expect(CURRENT_SAVE_VERSION).toBeGreaterThanOrEqual(3);
+    expect(STANDARD_MAX_HP).toBe(3);
+    expect(RELAX_MAX_HP).toBe(5);
+    expect(getMaxHpForMode(false)).toBe(3);
+    expect(getMaxHpForMode(true)).toBe(5);
+
+    // Backward-compatible migration from v2 save without relaxMode -> defaults to false
+    const storage = new MemoryStorage();
+    storage.setItem(
+      SAVE_STORAGE_KEY,
+      JSON.stringify({
+        version: 2,
+        lastPlayedCharacter: 'gloria',
+        unlockedWorldIds: [1, 2],
+        unlockedAbilityIds: ['explorer_pulse', 'strategic_connection', 'double_jump', 'tactical_map'],
+        levels: {},
+      }),
+    );
+    const sys = new SaveSystem(storage);
+    const migrated = sys.loadSave();
+    expect(migrated.version).toBe(CURRENT_SAVE_VERSION);
+    expect(migrated.relaxMode).toBe(false);
+    expect(migrated.lastPlayedCharacter).toBe('gloria');
+
+    // Toggle Relax Mode and verify persistence
+    sys.setRelaxMode(true);
+    expect(sys.isRelaxMode()).toBe(true);
+    expect(new SaveSystem(storage).isRelaxMode()).toBe(true);
+    sys.setRelaxMode(false);
+    expect(sys.isRelaxMode()).toBe(false);
+
+    // Dynamic HP adaptation when toggling Relax Mode mid-level
+    expect(adaptHpToMaxHp(2, 3, 5)).toBe(4);
+    expect(adaptHpToMaxHp(3, 3, 5)).toBe(5);
+    expect(adaptHpToMaxHp(5, 5, 3)).toBe(3);
+    expect(adaptHpToMaxHp(2, 5, 3)).toBe(2);
+
+    // Pit fall: painless in Relax Mode, -1 HP in standard mode
+    expect(resolvePitFallOutcome(4, true)).toEqual({
+      nextHp: 4,
+      tookDamage: false,
+      resetHp: false,
+    });
+    expect(resolvePitFallOutcome(2, false)).toEqual({
+      nextHp: 1,
+      tookDamage: true,
+      resetHp: false,
+    });
+    expect(resolvePitFallOutcome(1, false)).toEqual({
+      nextHp: 0,
+      tookDamage: true,
+      resetHp: true,
+    });
+  });
+
+  it('computes the 3 Level Medals (completed, all souvenirs, >=80% coins) accurately', () => {
+    // Uncompleted level
+    const none = computeLevelMedals({
+      completed: false,
+      coins: 0,
+      totalCoins: 25,
+      souvenirsCollected: 0,
+      totalSouvenirs: 3,
+    });
+    expect(none).toMatchObject({
+      completed: false,
+      allSouvenirs: false,
+      highCoins: false,
+      earnedCount: 0,
+    });
+
+    // Completed with 19/25 coins (76% < 80%) and 2/3 souvenirs -> only ★
+    const partial = computeLevelMedals({
+      completed: true,
+      coins: 19,
+      totalCoins: 25,
+      souvenirsCollected: 2,
+      totalSouvenirs: 3,
+    });
+    expect(partial).toMatchObject({
+      completed: true,
+      allSouvenirs: false,
+      highCoins: false,
+      earnedCount: 1,
+    });
+
+    // Exact 80% boundary (20/25 = 0.80) + all 3 souvenirs -> all 3 medals!
+    const exact80 = computeLevelMedals({
+      completed: true,
+      coins: 20,
+      totalCoins: 25,
+      souvenirsCollected: 3,
+      totalSouvenirs: 3,
+    });
+    expect(exact80).toMatchObject({
+      completed: true,
+      allSouvenirs: true,
+      highCoins: true,
+      earnedCount: 3,
+    });
+
+    // Compute directly from a LevelDefinition + SaveRecord
+    const totals = countLevelTotals(WORLD1_LEVEL1);
+    expect(totals.totalSouvenirs).toBe(3);
+    expect(totals.totalCoins).toBeGreaterThan(0);
+    const fromRecord = computeLevelMedalsFromRecord(WORLD1_LEVEL1, {
+      completed: true,
+      stars: 1,
+      bestCoins: totals.totalCoins,
+      souvenirs: ['s1', 's2', 's3'],
+      bestTimeSeconds: 90,
+    });
+    expect(fromRecord.earnedCount).toBe(3);
+  });
+
+  it('keeps LevelScene modular (controllers + moving platforms intact) and balances new power-ups in 1-2..2-3', () => {
+    // Modular controllers wired cleanly inside a streamlined LevelScene
+    expect(levelSceneSource).toContain('new EnvironmentController(');
+    expect(levelSceneSource).toContain('new InteractiveBlocksController(');
+    expect(levelSceneSource).toContain('new CollectiblesController(');
+    expect(levelSceneSource).toContain('new SecretsController(');
+    expect(levelSceneSource).toContain('new LevelGeometryBuilder(');
+    expect(levelSceneSource).toContain('new TacticalMapOverlay(');
+    // Moving platform contract preserved intact
+    expect(levelSceneSource).toContain('body.setFriction(1, 0)');
+    expect(levelSceneSource).toContain("this.events.on('postupdate', this.syncMovingPlatformVisuals, this)");
+    // UIScene listens to power-ups and Relax Mode
+    expect(uiSceneSource).toContain("'powerup:status'");
+    expect(uiSceneSource).toContain("'relax:changed'");
+
+    // Levels 1-2..2-3 include balanced camera_flash & star_sprint blocks on valid 32px grid
+    const powerUpLevels: LevelDefinition[] = [
+      WORLD1_LEVEL2,
+      WORLD1_LEVEL3,
+      WORLD2_LEVEL1,
+      WORLD2_LEVEL2,
+      WORLD2_LEVEL3,
+    ];
+    for (const lvl of powerUpLevels) {
+      const blocks = lvl.interactiveBlocks ?? [];
+      expect(blocks.some((b) => b.reward === 'camera_flash')).toBe(true);
+      expect(blocks.some((b) => b.reward === 'star_sprint')).toBe(true);
+      for (const b of blocks) {
+        expect(b.x % TILE_SIZE).toBe(0);
+        expect(b.y % TILE_SIZE).toBe(0);
+        expect(b.x).toBeGreaterThan(0);
+        expect(b.x).toBeLessThan(lvl.width);
+      }
+      expect(lvl.collectibles.filter((c) => c.kind === 'souvenir')).toHaveLength(3);
+    }
+
+    // All 6 levels remain intact
+    for (const lvl of [
+      WORLD1_LEVEL1,
+      WORLD1_LEVEL2,
+      WORLD1_LEVEL3,
+      WORLD2_LEVEL1,
+      WORLD2_LEVEL2,
+      WORLD2_LEVEL3,
+    ]) {
+      expect(lvl.platforms.length).toBeGreaterThan(0);
+      expect(lvl.enemies.length).toBeGreaterThan(0);
+      expect(lvl.checkpoints.length).toBeGreaterThanOrEqual(2);
+    }
   });
 });

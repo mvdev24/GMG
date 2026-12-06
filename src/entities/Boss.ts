@@ -8,7 +8,9 @@ import {
   applyBossStompHit,
   awakenBossFsm,
   type BossFsmState,
+  type BossVariantConfig,
   createBossFsm,
+  getBossVariantConfig,
   stepBossFsm,
 } from './BossFsm';
 import type { Player } from './Player';
@@ -17,16 +19,9 @@ import type { ProjectileSpawnConfig } from './Projectile';
 export * from './BossFsm';
 
 // ---------------------------------------------------------------------------
-// Procedural HD Texture for World 1 Boss ("Blackout · Il Buffer del Lockdown")
+// Procedural HD Textures for World Boss Variants (128x128 RGBA)
 // ---------------------------------------------------------------------------
-function ensureBossTexture(scene: Phaser.Scene, kind: BossKind): string {
-  const key = `boss_${kind}`;
-  if (scene.textures.exists(key)) return key;
-
-  const tex = scene.textures.createCanvas(key, 128, 128);
-  if (!tex) return key;
-  const ctx = tex.getContext();
-
+function drawLockdownBufferTexture(ctx: CanvasRenderingContext2D): void {
   // Outer shadow aura
   const aura = ctx.createRadialGradient(64, 66, 12, 64, 66, 60);
   aura.addColorStop(0, 'rgba(128, 42, 224, 0.35)');
@@ -113,6 +108,113 @@ function ensureBossTexture(scene: Phaser.Scene, kind: BossKind): string {
   ctx.fillStyle = '#ff5e7e';
   ctx.fillRect(38, 104, 14, 8);
   ctx.fillRect(76, 104, 14, 8);
+}
+
+function drawTuscanSentinelTexture(ctx: CanvasRenderingContext2D): void {
+  // Warm sunset golden-terracotta aura
+  const aura = ctx.createRadialGradient(64, 66, 12, 64, 66, 60);
+  aura.addColorStop(0, 'rgba(255, 196, 86, 0.42)');
+  aura.addColorStop(0.65, 'rgba(217, 107, 56, 0.2)');
+  aura.addColorStop(1, 'rgba(45, 22, 18, 0)');
+  ctx.fillStyle = aura;
+  ctx.fillRect(0, 0, 128, 128);
+
+  // Terracotta battlement crown / merlons on top (Tuscan tower motif)
+  ctx.fillStyle = '#b94e2c';
+  ctx.strokeStyle = '#472115';
+  ctx.lineWidth = 3;
+  const merlons = [28, 54, 80];
+  for (const mx of merlons) {
+    ctx.beginPath();
+    ctx.roundRect(mx, 12, 20, 18, 4);
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  // Sun-gold crest jewel in center merlon
+  ctx.fillStyle = '#ffd166';
+  ctx.beginPath();
+  ctx.arc(64, 21, 5, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Carved Tuscan limestone & sandstone monolith body
+  ctx.fillStyle = '#7c6554';
+  ctx.strokeStyle = '#3d281e';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.roundRect(20, 26, 88, 78, 18);
+  ctx.fill();
+  ctx.stroke();
+
+  // Terracotta shoulder plates & gold trim
+  ctx.fillStyle = '#c85a32';
+  ctx.beginPath();
+  ctx.roundRect(14, 38, 16, 42, 6);
+  ctx.roundRect(98, 38, 16, 42, 6);
+  ctx.fill();
+  ctx.stroke();
+
+  // Inner carved stone arch visor
+  ctx.fillStyle = '#31211b';
+  ctx.beginPath();
+  ctx.roundRect(30, 36, 68, 54, 14);
+  ctx.fill();
+  ctx.strokeStyle = '#e5a94c';
+  ctx.lineWidth = 2.5;
+  ctx.stroke();
+
+  // Golden sun-dial rays above eyes
+  ctx.strokeStyle = 'rgba(255, 209, 102, 0.72)';
+  ctx.lineWidth = 2;
+  for (let i = -2; i <= 2; i++) {
+    const angle = -Math.PI / 2 + i * 0.38;
+    ctx.beginPath();
+    ctx.moveTo(64 + Math.cos(angle) * 11, 52 + Math.sin(angle) * 11);
+    ctx.lineTo(64 + Math.cos(angle) * 18, 52 + Math.sin(angle) * 18);
+    ctx.stroke();
+  }
+
+  // Fierce glowing amber eyes
+  ctx.fillStyle = '#ffb703';
+  ctx.fillRect(40, 56, 16, 9);
+  ctx.fillRect(72, 56, 16, 9);
+  ctx.fillStyle = '#fff9db';
+  ctx.fillRect(46, 58, 5, 5);
+  ctx.fillRect(78, 58, 5, 5);
+
+  // Carved stone rune mouth glowing warm gold
+  ctx.strokeStyle = '#ffd166';
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.moveTo(42, 76);
+  ctx.lineTo(54, 76);
+  ctx.lineTo(64, 71);
+  ctx.lineTo(74, 76);
+  ctx.lineTo(86, 76);
+  ctx.stroke();
+
+  // Hovering terracotta-gold levitation embers at base
+  ctx.fillStyle = '#ff9f43';
+  ctx.fillRect(36, 104, 16, 8);
+  ctx.fillRect(76, 104, 16, 8);
+  ctx.fillStyle = '#ffe599';
+  ctx.fillRect(40, 106, 8, 4);
+  ctx.fillRect(80, 106, 8, 4);
+}
+
+function ensureBossTexture(scene: Phaser.Scene, kind: BossKind): string {
+  const key = `boss_${kind}`;
+  if (scene.textures.exists(key)) return key;
+
+  const tex = scene.textures.createCanvas(key, 128, 128);
+  if (!tex) return key;
+  const ctx = tex.getContext();
+
+  if (kind === 'tuscan_sentinel') {
+    drawTuscanSentinelTexture(ctx);
+  } else {
+    drawLockdownBufferTexture(ctx);
+  }
 
   tex.refresh();
   return key;
@@ -123,11 +225,14 @@ export interface BossCallbacks {
   onFloatingText: (x: number, y: number, label: string, color: string) => void;
   onBarrierOpened: () => void;
   onDefeated: () => void;
+  onAwakened?: () => void;
+  onResetToDormant?: () => void;
 }
 
 export class Boss {
   public readonly sprite: Phaser.Physics.Arcade.Sprite;
   public readonly data: BossData;
+  public readonly variant: BossVariantConfig;
   public fsm: BossFsmState;
 
   private readonly scene: Phaser.Scene;
@@ -152,6 +257,7 @@ export class Boss {
   ) {
     this.scene = scene;
     this.data = data;
+    this.variant = getBossVariantConfig(data.kind);
     this.atmosphere = atmosphere;
     this.callbacks = callbacks;
     this.baseY = data.y;
@@ -169,11 +275,19 @@ export class Boss {
     body.setSize(86, 84);
     body.setOffset(21, 22);
 
-    this.auraGlow = this.atmosphere.addSoftGlow(data.x, data.y, 74, 0xff3b7f, 0.28, 17, {
-      scaleTo: 1.18,
-      alphaTo: 0.16,
-      duration: 1100,
-    });
+    this.auraGlow = this.atmosphere.addSoftGlow(
+      data.x,
+      data.y,
+      74,
+      this.variant.palette.auraColor,
+      0.28,
+      17,
+      {
+        scaleTo: 1.18,
+        alphaTo: 0.16,
+        duration: 1100,
+      },
+    );
 
     this.shieldRing = scene.add
       .circle(data.x, data.y, 56, 0x49e2ff, 0.14)
@@ -198,10 +312,10 @@ export class Boss {
           data.barrierY + i * 32 + 16,
           data.barrierWidth - 4,
           28,
-          0xff3b7f,
+          this.variant.palette.barrierFill,
           0.32,
         )
-        .setStrokeStyle(2, 0xff85b3, 0.9)
+        .setStrokeStyle(2, this.variant.palette.barrierStroke, 0.9)
         .setDepth(14);
       scene.tweens.add({
         targets: seg,
@@ -236,9 +350,10 @@ export class Boss {
     this.shieldRing.setVisible(false);
     this.auraGlow.setPosition(this.data.x, this.baseY);
     this.emitHud(false);
+    this.callbacks.onResetToDormant?.();
   }
 
-  update(nowMs: number, dtSec: number, playerX: number, playerY: number): void {
+  update(nowMs: number, dtSec: number, playerX: number, playerY: number, timeScale = 1): void {
     if (this.fsm.state === 'defeated') return;
 
     if (this.fsm.state === 'dormant') {
@@ -251,6 +366,7 @@ export class Boss {
       if (playerX >= this.data.triggerX) {
         this.fsm = awakenBossFsm(this.fsm, nowMs);
         audioSystem.playAbility();
+        this.callbacks.onAwakened?.();
         this.scene.cameras.main.shake(180, 0.005);
         EventBus.emit('dialogue:show', {
           lines: this.data.introDialogue,
@@ -264,6 +380,7 @@ export class Boss {
     const prevState = this.fsm.state;
     const step = stepBossFsm(this.fsm, nowMs);
     this.fsm = step.fsm;
+    const phaseIdx = (this.fsm.phase - 1) as 0 | 1 | 2;
 
     // Handle discrete FSM transitions/actions
     if (step.action === 'fire_volley') {
@@ -271,10 +388,15 @@ export class Boss {
     } else if (step.action === 'start_charge') {
       const chargeDir: 1 | -1 = playerX >= this.sprite.x ? 1 : -1;
       this.fsm = { ...this.fsm, facing: chargeDir };
-      const chargeSpeed = this.fsm.phase === 3 ? 380 : this.fsm.phase === 2 ? 335 : 295;
+      const chargeSpeed = this.variant.attack.chargeSpeeds[phaseIdx] * timeScale;
       this.body.setVelocityX(chargeDir * chargeSpeed);
       audioSystem.playShellKick();
-      this.callbacks.onFloatingText(this.sprite.x, this.sprite.y - 54, 'SCATTO!', '#ff5c8a');
+      this.callbacks.onFloatingText(
+        this.sprite.x,
+        this.sprite.y - 54,
+        'SCATTO!',
+        this.variant.palette.chargeLabelColor,
+      );
     } else if (step.action === 'enter_vulnerable' || step.action === 'shield_overload') {
       this.body.setVelocity(0, 0);
       this.sprite.clearTint();
@@ -292,13 +414,13 @@ export class Boss {
               speaker: 'Matteo',
               portrait: 'matteo' as const,
               emotion: 'determined' as const,
-              text: 'Ha alzato un Muro di Glitch! Avvicinati con Matteo e premi [E] per spaccarlo!',
+              text: this.variant.shields.matteoDialogue,
             }
           : {
               speaker: 'Gloria',
               portrait: 'gloria' as const,
               emotion: 'determined' as const,
-              text: 'Sta bloccando il segnale! Usa Connessione Strategica di Gloria [TAB -> E] per craccarlo!',
+              text: this.variant.shields.gloriaDialogue,
             };
       EventBus.emit('dialogue:show', { lines: [hintLine], autoCloseMs: 4600 });
     }
@@ -307,28 +429,34 @@ export class Boss {
       this.emitHud(true);
     }
 
-    this.applyStateMotionAndVisuals(nowMs, dtSec, playerX);
+    this.applyStateMotionAndVisuals(nowMs, dtSec, playerX, timeScale);
   }
 
-  private applyStateMotionAndVisuals(nowMs: number, dtSec: number, playerX: number): void {
+  private applyStateMotionAndVisuals(
+    nowMs: number,
+    dtSec: number,
+    playerX: number,
+    timeScale: number,
+  ): void {
     const s = this.fsm.state;
     const midX = (this.data.arenaMinX + this.data.arenaMaxX) / 2;
     const halfSpan = (this.data.arenaMaxX - this.data.arenaMinX) / 2 - 44;
+    const phaseIdx = (this.fsm.phase - 1) as 0 | 1 | 2;
 
     if (s === 'intro') {
-      this.sprite.setTint(0xc8a8ff);
+      this.sprite.setTint(this.variant.palette.introTint);
       this.sprite.setY(this.baseY + Math.sin(nowMs * 0.012) * 10);
       this.shieldRing.setVisible(false);
     } else if (s === 'patrol_cast') {
       this.sprite.clearTint();
       this.shieldRing.setVisible(false);
-      const patrolSpeed = this.fsm.phase === 3 ? 1.55 : this.fsm.phase === 2 ? 1.25 : 0.95;
+      const patrolSpeed = this.variant.attack.patrolSpeeds[phaseIdx];
       const targetX = midX + Math.sin(nowMs * 0.0014 * patrolSpeed) * halfSpan;
       // Dip slightly lower periodically so pure Mario stomp is also possible mid-patrol!
       const dip = Math.sin(nowMs * 0.0026) * 28;
       const targetY = this.baseY - 12 + dip;
-      const vx = Phaser.Math.Clamp((targetX - this.sprite.x) * 3.2, -240, 240);
-      const vy = Phaser.Math.Clamp((targetY - this.sprite.y) * 4.0, -160, 160);
+      const vx = Phaser.Math.Clamp((targetX - this.sprite.x) * 3.2, -240, 240) * timeScale;
+      const vy = Phaser.Math.Clamp((targetY - this.sprite.y) * 4.0, -160, 160) * timeScale;
       this.body.setVelocity(vx, vy);
       this.sprite.setFlipX(playerX < this.sprite.x);
       this.sprite.setAngle(Phaser.Math.Clamp(vx * 0.03, -8, 8));
@@ -336,35 +464,41 @@ export class Boss {
       this.shieldRing.setVisible(false);
       // Drop to ground dash level & flash warning tint
       const targetY = this.baseY + 26;
-      const vy = Phaser.Math.Clamp((targetY - this.sprite.y) * 6, -240, 240);
+      const vy = Phaser.Math.Clamp((targetY - this.sprite.y) * 6, -240, 240) * timeScale;
       this.body.setVelocity(0, vy);
       this.sprite.setFlipX(playerX < this.sprite.x);
-      this.sprite.setTint(Math.floor(nowMs / 80) % 2 === 0 ? 0xff4d79 : 0xffe066);
+      this.sprite.setTint(
+        Math.floor(nowMs / 80) % 2 === 0
+          ? this.variant.palette.chargeTint
+          : this.variant.palette.chargeFlashAltTint,
+      );
       this.sprite.setAngle(Math.sin(nowMs * 0.05) * 6);
     } else if (s === 'charging') {
       this.shieldRing.setVisible(false);
-      this.sprite.setTint(0xff5e7e);
+      this.sprite.setTint(this.variant.palette.chargeTint);
       const targetY = this.baseY + 26;
-      const vy = Phaser.Math.Clamp((targetY - this.sprite.y) * 6, -200, 200);
+      const vy = Phaser.Math.Clamp((targetY - this.sprite.y) * 6, -200, 200) * timeScale;
       this.body.setVelocityY(vy);
+      const chargeSpeed = this.variant.attack.chargeSpeeds[phaseIdx] * timeScale;
+      this.body.setVelocityX(this.fsm.facing * chargeSpeed);
       if (this.sprite.x <= this.data.arenaMinX + 44) {
         this.fsm = { ...this.fsm, facing: 1 };
-        this.body.setVelocityX(Math.abs(this.body.velocity.x));
+        this.body.setVelocityX(chargeSpeed);
         this.scene.cameras.main.shake(90, 0.004);
       } else if (this.sprite.x >= this.data.arenaMaxX - 44) {
         this.fsm = { ...this.fsm, facing: -1 };
-        this.body.setVelocityX(-Math.abs(this.body.velocity.x));
+        this.body.setVelocityX(-chargeSpeed);
         this.scene.cameras.main.shake(90, 0.004);
       }
       this.sprite.setFlipX(this.body.velocity.x < 0);
       this.sprite.setAngle(this.body.velocity.x >= 0 ? 9 : -9);
     } else if (s === 'shielded') {
-      // Hover mid-arena while protected by Glitch Wall or Signal Lock
+      // Hover mid-arena while protected by Glitch Wall / Stone Armor or Signal Lock / Sun Seal
       const targetX = midX + Math.sin(nowMs * 0.0018) * (halfSpan * 0.45);
       const targetY = this.baseY - 26 + Math.sin(nowMs * 0.004) * 10;
       this.body.setVelocity(
-        Phaser.Math.Clamp((targetX - this.sprite.x) * 2.8, -160, 160),
-        Phaser.Math.Clamp((targetY - this.sprite.y) * 3.5, -140, 140),
+        Phaser.Math.Clamp((targetX - this.sprite.x) * 2.8, -160, 160) * timeScale,
+        Phaser.Math.Clamp((targetY - this.sprite.y) * 3.5, -140, 140) * timeScale,
       );
       this.sprite.setAngle(0);
       this.sprite.setFlipX(playerX < this.sprite.x);
@@ -400,30 +534,41 @@ export class Boss {
     const dir = playerX >= this.sprite.x ? 1 : -1;
     const muzzleX = this.sprite.x + dir * 28;
     const muzzleY = this.sprite.y + 8;
+    const atk = this.variant.attack;
 
     if (this.fsm.phase === 1) {
-      // Single dodgeable arc packet toward player
+      // Single dodgeable arc packet (higher & faster for Tuscan Sentinel)
       this.callbacks.spawnProjectile({
         kind: 'arc',
         x: muzzleX,
         y: muzzleY,
-        vx: dir * 220,
-        vy: -340,
+        vx: dir * atk.arcVx,
+        vy: atk.arcVy,
       });
+      if (atk.highArcVolley) {
+        // Secondary lofted arc that rewards Double Jump or Tactical Map timing
+        this.callbacks.spawnProjectile({
+          kind: 'arc',
+          x: muzzleX,
+          y: muzzleY - 12,
+          vx: dir * (atk.arcVx * 0.62),
+          vy: atk.arcVy - 40,
+        });
+      }
     } else if (this.fsm.phase === 2) {
       // Arc packet + low linear bolt
       this.callbacks.spawnProjectile({
         kind: 'arc',
         x: muzzleX,
         y: muzzleY - 6,
-        vx: dir * 240,
-        vy: -355,
+        vx: dir * (atk.arcVx + 20),
+        vy: atk.arcVy - 15,
       });
       this.callbacks.spawnProjectile({
         kind: 'linear',
         x: muzzleX,
         y: Math.min(this.baseY + 34, playerY + 4),
-        vx: dir * 265,
+        vx: dir * atk.linearVx,
         vy: 0,
       });
     } else {
@@ -432,21 +577,21 @@ export class Boss {
         kind: 'arc',
         x: muzzleX,
         y: muzzleY - 10,
-        vx: dir * 185,
-        vy: -370,
+        vx: dir * atk.phase3SpreadVx[0],
+        vy: atk.phase3SpreadVy[0],
       });
       this.callbacks.spawnProjectile({
         kind: 'arc',
         x: muzzleX,
         y: muzzleY - 10,
-        vx: dir * 285,
-        vy: -320,
+        vx: dir * atk.phase3SpreadVx[1],
+        vy: atk.phase3SpreadVy[1],
       });
       this.callbacks.spawnProjectile({
         kind: 'linear',
         x: muzzleX,
         y: this.baseY + 26,
-        vx: dir * 290,
+        vx: dir * atk.linearPhase3Vx,
         vy: 0,
       });
     }
@@ -472,7 +617,9 @@ export class Boss {
       this.shieldRing.setVisible(false);
       this.scene.cameras.main.shake(120, 0.005);
       const msg =
-        characterId === 'matteo' ? 'MURO INFRANTO!' : 'SEGNALE CRACCATO!';
+        characterId === 'matteo'
+          ? this.variant.shields.matteoBrokenText
+          : this.variant.shields.gloriaBrokenText;
       this.callbacks.onFloatingText(
         this.sprite.x,
         this.sprite.y - 58,
@@ -550,7 +697,12 @@ export class Boss {
     audioSystem.playSouvenir();
     this.scene.cameras.main.shake(260, 0.008);
     this.atmosphere.emitSouvenirBurst(this.sprite.x, this.sprite.y);
-    this.callbacks.onFloatingText(this.sprite.x, this.sprite.y - 64, 'BLACKOUT SUPERATO!', '#ffd166');
+    this.callbacks.onFloatingText(
+      this.sprite.x,
+      this.sprite.y - 64,
+      this.variant.palette.defeatBanner,
+      '#ffd166',
+    );
 
     this.emitHud(false);
 
@@ -602,8 +754,8 @@ export class Boss {
     const shieldHint =
       this.fsm.state === 'shielded'
         ? this.fsm.shieldKind === 'glitch_wall'
-          ? 'Muro Glitch: usa Matteo [E]'
-          : 'Blocco Segnale: usa Gloria [E]'
+          ? this.variant.shields.matteoLabel
+          : this.variant.shields.gloriaLabel
         : this.fsm.state === 'vulnerable'
           ? 'Stordito: salta sopra!'
           : undefined;

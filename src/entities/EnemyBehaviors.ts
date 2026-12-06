@@ -1,6 +1,6 @@
 import type Phaser from 'phaser';
 import { PHYSICS } from '@/core/Constants';
-import type { EnemyKind, EnemySpawnData } from '@/data/types';
+import type { EnemyKind, EnemySpawnData, EnemyThemeId } from '@/data/types';
 import { audioSystem } from '@/systems/AudioSystem';
 import type { Player } from './Player';
 import type { ProjectileSpawnConfig } from './Projectile';
@@ -14,7 +14,42 @@ function lerp(a: number, b: number, t: number): number {
 }
 
 export type ShellState = 'walking' | 'shell_idle' | 'shell_sliding';
-export type EnemyCollisionResult = 'stomped' | 'kicked' | 'jammed' | 'hurt' | 'ignored';
+export type EnemyCollisionResult =
+  | 'stomped'
+  | 'kicked'
+  | 'jammed'
+  | 'blocked'
+  | 'hurt'
+  | 'ignored';
+
+export interface GloriaPulseResult {
+  outcome: 'jammed' | 'slowed' | 'disarmed';
+  label: string;
+}
+
+/**
+ * Data-driven registry mapping World IDs and thematic presets to HD 192x192 enemy spritesheets.
+ * Ready for Worlds 3-8: register new sheets here and preload them in BootScene.
+ */
+export const WORLD_ENEMY_TEXTURE_KEYS: Record<number, string> = {
+  1: 'enemies',
+  2: 'world2_enemies',
+};
+
+export const ENEMY_THEME_TEXTURE_KEYS: Record<EnemyThemeId, string> = {
+  lockdown_tech: 'enemies',
+  tuscany_borgo: 'world2_enemies',
+};
+
+export function resolveEnemyTextureKey(
+  worldId: number,
+  enemyTheme?: EnemyThemeId,
+): string {
+  if (enemyTheme && ENEMY_THEME_TEXTURE_KEYS[enemyTheme]) {
+    return ENEMY_THEME_TEXTURE_KEYS[enemyTheme];
+  }
+  return WORLD_ENEMY_TEXTURE_KEYS[worldId] ?? 'enemies';
+}
 
 export interface EnemyContext {
   scene: Phaser.Scene;
@@ -23,6 +58,7 @@ export interface EnemyContext {
   data: EnemySpawnData;
   nowMs: number;
   dtSec: number;
+  timeScale: number;
   playerX: number;
   playerY: number;
   spawnProjectile: (config: ProjectileSpawnConfig) => void;
@@ -43,8 +79,57 @@ export interface EnemyBehavior {
     player: Player,
     isStomp: boolean,
   ): EnemyCollisionResult;
+  onShellHit?(ctx: EnemyContext, shellX: number): 'defeated' | 'deflected';
   isShellSliding?(): boolean;
+  reverseShellDirection?(nowMs: number): boolean;
   jam?(nowMs: number, durationMs: number): boolean;
+  onGloriaPulse?(nowMs: number, durationMs?: number): GloriaPulseResult | null;
+  getFacing?(): 1 | -1;
+  isVulnerableState?(nowMs: number): boolean;
+  destroy?(): void;
+}
+
+function hurtPlayerFromContact(ctx: EnemyContext, player: Player): EnemyCollisionResult {
+  if (player.isInvulnerable(ctx.nowMs)) return 'ignored';
+  const knockDir = player.sprite.x < ctx.sprite.x ? -1 : 1;
+  return player.hurt(ctx.nowMs, knockDir) ? 'hurt' : 'ignored';
+}
+
+function updateStunStarsVisual(
+  stars: Phaser.GameObjects.Arc[],
+  scene: Phaser.Scene,
+  x: number,
+  y: number,
+  nowMs: number,
+  active: boolean,
+  color = 0xffe066,
+): void {
+  if (!active) {
+    for (const s of stars) s.setVisible(false);
+    return;
+  }
+  if (stars.length === 0) {
+    for (let i = 0; i < 3; i++) {
+      const star = scene.add
+        .circle(x, y, 4.2, color, 0.95)
+        .setStrokeStyle(1.4, 0x261838, 0.9)
+        .setDepth(24);
+      stars.push(star);
+    }
+  }
+  const baseAngle = nowMs * 0.0085;
+  for (let i = 0; i < stars.length; i++) {
+    const a = baseAngle + (i * Math.PI * 2) / stars.length;
+    stars[i].setVisible(true);
+    stars[i].setPosition(x + Math.cos(a) * 18, y + Math.sin(a) * 6);
+  }
+}
+
+function destroyStunStars(stars: Phaser.GameObjects.Arc[]): void {
+  for (const s of stars) {
+    if (s.active) s.destroy();
+  }
+  stars.length = 0;
 }
 
 /**
@@ -91,6 +176,323 @@ export function nextShellStateOnPlayerHit(
 }
 
 // ---------------------------------------------------------------------------
+// Pure Helpers & Constants for GP-3b Archetypes (Spiky, Charger, Shield Guard, Hopper)
+// ---------------------------------------------------------------------------
+
+export const SPIKY_GLORIA_SLOW_FACTOR = 0.38;
+export const SPIKY_GLORIA_SLOW_MS = 3600;
+
+export function computeSpikySpeedMultiplier(nowMs: number, slowedUntilMs: number): number {
+  return nowMs < slowedUntilMs ? SPIKY_GLORIA_SLOW_FACTOR : 1.0;
+}
+
+export function resolveSpikyPlayerHit(params: {
+  isStomp: boolean;
+  isInvulnerable: boolean;
+}): EnemyCollisionResult {
+  if (params.isInvulnerable) return 'ignored';
+  // Spiky cannot be stomped from above: hurts player (or breaks Scudo Luce in Player.hurt)
+  return 'hurt';
+}
+
+export type ChargerState = 'patrol' | 'telegraph' | 'charging' | 'stunned';
+export type ChargerStepEvent =
+  | 'none'
+  | 'start_telegraph'
+  | 'start_charge'
+  | 'impact_stun'
+  | 'recover';
+
+export interface ChargerFsmState {
+  state: ChargerState;
+  direction: 1 | -1;
+  stateUntilMs: number;
+  cooldownUntilMs: number;
+}
+
+export interface ChargerStepInput {
+  nowMs: number;
+  enemyX: number;
+  enemyY: number;
+  playerX: number;
+  playerY: number;
+  patrolMinX: number;
+  patrolMaxX: number;
+  blockedLeft: boolean;
+  blockedRight: boolean;
+  atPlatformEdge: boolean;
+}
+
+export const CHARGER_DETECT_RANGE_X = 320;
+export const CHARGER_DETECT_RANGE_Y = 76;
+export const CHARGER_TELEGRAPH_MS = 520;
+export const CHARGER_CHARGE_SPEED = 350;
+export const CHARGER_MAX_CHARGE_MS = 1600;
+export const CHARGER_STUN_MS = 2500;
+export const CHARGER_COOLDOWN_MS = 900;
+
+export function createChargerFsm(facing: 1 | -1 = -1): ChargerFsmState {
+  return {
+    state: 'patrol',
+    direction: facing,
+    stateUntilMs: 0,
+    cooldownUntilMs: 0,
+  };
+}
+
+export function stepChargerFsm(
+  fsm: ChargerFsmState,
+  input: ChargerStepInput,
+): { fsm: ChargerFsmState; event: ChargerStepEvent } {
+  const {
+    nowMs,
+    enemyX,
+    enemyY,
+    playerX,
+    playerY,
+    patrolMinX,
+    patrolMaxX,
+    blockedLeft,
+    blockedRight,
+    atPlatformEdge,
+  } = input;
+
+  if (fsm.state === 'patrol') {
+    let dir = fsm.direction;
+    if (enemyX <= patrolMinX || blockedLeft) {
+      dir = 1;
+    } else if (enemyX >= patrolMaxX || blockedRight) {
+      dir = -1;
+    }
+
+    const dx = playerX - enemyX;
+    const dy = Math.abs(playerY - enemyY);
+    const inFront = dx === 0 || Math.sign(dx) === dir;
+    const playerInSight =
+      nowMs >= fsm.cooldownUntilMs &&
+      inFront &&
+      Math.abs(dx) <= CHARGER_DETECT_RANGE_X &&
+      dy <= CHARGER_DETECT_RANGE_Y;
+
+    if (playerInSight) {
+      return {
+        fsm: {
+          ...fsm,
+          direction: dir,
+          state: 'telegraph',
+          stateUntilMs: nowMs + CHARGER_TELEGRAPH_MS,
+        },
+        event: 'start_telegraph',
+      };
+    }
+
+    return {
+      fsm: dir === fsm.direction ? fsm : { ...fsm, direction: dir },
+      event: 'none',
+    };
+  }
+
+  if (fsm.state === 'telegraph') {
+    if (nowMs >= fsm.stateUntilMs) {
+      return {
+        fsm: {
+          ...fsm,
+          state: 'charging',
+          stateUntilMs: nowMs + CHARGER_MAX_CHARGE_MS,
+        },
+        event: 'start_charge',
+      };
+    }
+    return { fsm, event: 'none' };
+  }
+
+  if (fsm.state === 'charging') {
+    const hitWall = (fsm.direction < 0 && blockedLeft) || (fsm.direction > 0 && blockedRight);
+    if (hitWall || atPlatformEdge) {
+      return {
+        fsm: {
+          ...fsm,
+          state: 'stunned',
+          stateUntilMs: nowMs + CHARGER_STUN_MS,
+        },
+        event: 'impact_stun',
+      };
+    }
+    if (nowMs >= fsm.stateUntilMs) {
+      return {
+        fsm: {
+          ...fsm,
+          state: 'patrol',
+          cooldownUntilMs: nowMs + CHARGER_COOLDOWN_MS,
+        },
+        event: 'none',
+      };
+    }
+    return { fsm, event: 'none' };
+  }
+
+  // stunned
+  if (nowMs >= fsm.stateUntilMs) {
+    return {
+      fsm: {
+        state: 'patrol',
+        direction: fsm.direction === 1 ? -1 : 1,
+        stateUntilMs: 0,
+        cooldownUntilMs: nowMs + CHARGER_COOLDOWN_MS,
+      },
+      event: 'recover',
+    };
+  }
+  return { fsm, event: 'none' };
+}
+
+export function resolveChargerPlayerHit(
+  state: ChargerState,
+  isStomp: boolean,
+): 'stomped' | 'blocked' | 'hurt' {
+  if (state === 'stunned' && isStomp) {
+    return 'stomped';
+  }
+  if (state === 'charging') {
+    return 'hurt';
+  }
+  if (isStomp && (state === 'patrol' || state === 'telegraph')) {
+    return 'blocked';
+  }
+  return 'hurt';
+}
+
+export type ShieldAttackSide = 'front' | 'back';
+export const SHIELD_GUARD_DISARM_MS = 3600;
+
+export function classifyShieldAttackSide(
+  enemyX: number,
+  enemyFacing: 1 | -1,
+  attackerX: number,
+): ShieldAttackSide {
+  return (attackerX - enemyX) * enemyFacing >= 0 ? 'front' : 'back';
+}
+
+export function resolveShieldGuardPlayerHit(params: {
+  enemyX: number;
+  enemyFacing: 1 | -1;
+  playerX: number;
+  isStomp: boolean;
+  isDisarmed: boolean;
+}): 'stomped' | 'blocked' | 'hurt' {
+  if (params.isDisarmed) {
+    return params.isStomp ? 'stomped' : 'hurt';
+  }
+  const side = classifyShieldAttackSide(params.enemyX, params.enemyFacing, params.playerX);
+  if (side === 'back') {
+    return params.isStomp ? 'stomped' : 'hurt';
+  }
+  // Front shield blocks top stomps and hurts on direct body collision
+  return params.isStomp ? 'blocked' : 'hurt';
+}
+
+export function resolveShieldGuardShellHit(params: {
+  enemyX: number;
+  enemyFacing: 1 | -1;
+  shellX: number;
+  isDisarmed: boolean;
+}): 'defeated' | 'deflected' {
+  if (params.isDisarmed) return 'defeated';
+  const side = classifyShieldAttackSide(params.enemyX, params.enemyFacing, params.shellX);
+  return side === 'front' ? 'deflected' : 'defeated';
+}
+
+export type HopperState = 'paused' | 'airborne';
+export interface HopperFsmState {
+  state: HopperState;
+  direction: 1 | -1;
+  nextHopAtMs: number;
+}
+
+export interface HopperStepInput {
+  nowMs: number;
+  isGrounded: boolean;
+  enemyX: number;
+  patrolMinX: number;
+  patrolMaxX: number;
+  blockedLeft: boolean;
+  blockedRight: boolean;
+}
+
+export const HOPPER_PAUSE_MS = 950;
+export const HOPPER_JUMP_VELOCITY = -560;
+export const HOPPER_SUPER_BOUNCE_VELOCITY = -790;
+
+export function createHopperFsm(
+  facing: 1 | -1 = -1,
+  nowMs = 0,
+  initialDelayMs = 450,
+): HopperFsmState {
+  return {
+    state: 'paused',
+    direction: facing,
+    nextHopAtMs: nowMs + initialDelayMs,
+  };
+}
+
+export function stepHopperFsm(
+  fsm: HopperFsmState,
+  input: HopperStepInput,
+): { fsm: HopperFsmState; event: 'none' | 'hop' | 'landed' } {
+  const { nowMs, isGrounded, enemyX, patrolMinX, patrolMaxX, blockedLeft, blockedRight } = input;
+
+  if (fsm.state === 'airborne') {
+    if (isGrounded) {
+      return {
+        fsm: {
+          ...fsm,
+          state: 'paused',
+          nextHopAtMs: nowMs + HOPPER_PAUSE_MS,
+        },
+        event: 'landed',
+      };
+    }
+    return { fsm, event: 'none' };
+  }
+
+  // paused
+  if (isGrounded && nowMs >= fsm.nextHopAtMs) {
+    let dir = fsm.direction;
+    if (enemyX <= patrolMinX + 8 || blockedLeft) {
+      dir = 1;
+    } else if (enemyX >= patrolMaxX - 8 || blockedRight) {
+      dir = -1;
+    }
+    return {
+      fsm: {
+        state: 'airborne',
+        direction: dir,
+        nextHopAtMs: nowMs + HOPPER_PAUSE_MS,
+      },
+      event: 'hop',
+    };
+  }
+
+  return { fsm, event: 'none' };
+}
+
+export function computeHopperStompBounce(isHopperAirborne: boolean): {
+  bounceVelocity: number;
+  isSuperBounce: boolean;
+} {
+  if (isHopperAirborne) {
+    return {
+      bounceVelocity: HOPPER_SUPER_BOUNCE_VELOCITY,
+      isSuperBounce: true,
+    };
+  }
+  return {
+    bounceVelocity: PHYSICS.STOMP_BOUNCE_VELOCITY,
+    isSuperBounce: false,
+  };
+}
+
+// ---------------------------------------------------------------------------
 // 1. Tartaruga-Guscio (Shell Turtle — Koopa-style)
 // ---------------------------------------------------------------------------
 export class ShellTurtleBehavior implements EnemyBehavior {
@@ -103,6 +505,7 @@ export class ShellTurtleBehavior implements EnemyBehavior {
   private direction: 1 | -1 = -1;
   private shellIdleSince = 0;
   private kickGraceUntil = 0;
+  private lastDeflectAt = -99999;
   private walkPhase = 0;
 
   private static readonly SHELL_SLIDE_SPEED = 440;
@@ -114,12 +517,24 @@ export class ShellTurtleBehavior implements EnemyBehavior {
     this.walkPhase = (ctx.data.x % 120) * 0.05;
   }
 
+  getFacing(): 1 | -1 {
+    return this.direction;
+  }
+
   isShellSliding(): boolean {
     return this.state === 'shell_sliding';
   }
 
+  reverseShellDirection(nowMs: number): boolean {
+    if (this.state !== 'shell_sliding') return false;
+    if (nowMs - this.lastDeflectAt < 140) return false;
+    this.lastDeflectAt = nowMs;
+    this.direction = this.direction === 1 ? -1 : 1;
+    return true;
+  }
+
   update(ctx: EnemyContext): void {
-    const { sprite, body, data, nowMs, dtSec } = ctx;
+    const { sprite, body, data, nowMs, dtSec, timeScale } = ctx;
 
     if (this.state === 'walking') {
       if (sprite.x <= data.patrolMinX || body.blocked.left) {
@@ -127,10 +542,10 @@ export class ShellTurtleBehavior implements EnemyBehavior {
       } else if (sprite.x >= data.patrolMaxX || body.blocked.right) {
         this.direction = -1;
       }
-      body.setVelocityX(this.direction * data.speed);
+      body.setVelocityX(this.direction * data.speed * timeScale);
       // Sheet faces right by default -> flipX when going left
       sprite.setFlipX(this.direction < 0);
-      this.walkPhase += dtSec * 9;
+      this.walkPhase += dtSec * timeScale * 9;
       sprite.setAngle(Math.sin(this.walkPhase) * 3.2);
       return;
     }
@@ -160,7 +575,7 @@ export class ShellTurtleBehavior implements EnemyBehavior {
       this.direction = -1;
       audioSystem.playBlockBump();
     }
-    body.setVelocityX(this.direction * ShellTurtleBehavior.SHELL_SLIDE_SPEED);
+    body.setVelocityX(this.direction * ShellTurtleBehavior.SHELL_SLIDE_SPEED * timeScale);
     sprite.setAngle(Math.sin(nowMs * 0.04) * 5);
   }
 
@@ -202,10 +617,7 @@ export class ShellTurtleBehavior implements EnemyBehavior {
       return 'kicked';
     }
 
-    // hurt
-    if (player.isInvulnerable(nowMs)) return 'ignored';
-    const knockDir = player.sprite.x < sprite.x ? -1 : 1;
-    return player.hurt(nowMs, knockDir) ? 'hurt' : 'ignored';
+    return hurtPlayerFromContact(ctx, player);
   }
 }
 
@@ -229,8 +641,15 @@ export class ThrowerBehavior implements EnemyBehavior {
     this.nextFireAt = ctx.nowMs + (ctx.data.initialDelayMs ?? interval * 0.6);
   }
 
+  getFacing(): 1 | -1 {
+    return this.direction;
+  }
+
   update(ctx: EnemyContext): void {
-    const { sprite, body, data, nowMs, dtSec, playerX, playerY } = ctx;
+    const { sprite, body, data, nowMs, dtSec, timeScale, playerX, playerY } = ctx;
+    if (timeScale < 1) {
+      this.nextFireAt += (1 - timeScale) * dtSec * 1000;
+    }
     const distX = Math.abs(playerX - sprite.x);
     const distY = Math.abs(playerY - sprite.y);
     const inRange = distX <= 520 && distY <= 280;
@@ -242,8 +661,8 @@ export class ThrowerBehavior implements EnemyBehavior {
       } else if (sprite.x >= data.patrolMaxX || body.blocked.right) {
         this.direction = -1;
       }
-      body.setVelocityX(this.direction * data.speed);
-      this.walkPhase += dtSec * 8;
+      body.setVelocityX(this.direction * data.speed * timeScale);
+      this.walkPhase += dtSec * timeScale * 8;
       sprite.setAngle(Math.sin(this.walkPhase) * 2.5);
     } else {
       body.setVelocityX(0);
@@ -302,9 +721,7 @@ export class ThrowerBehavior implements EnemyBehavior {
       player.bounceFromStomp();
       return 'stomped';
     }
-    if (player.isInvulnerable(ctx.nowMs)) return 'ignored';
-    const knockDir = player.sprite.x < ctx.sprite.x ? -1 : 1;
-    return player.hurt(ctx.nowMs, knockDir) ? 'hurt' : 'ignored';
+    return hurtPlayerFromContact(ctx, player);
   }
 }
 
@@ -331,14 +748,26 @@ export class TurretBehavior implements EnemyBehavior {
     this.nextFireAt = ctx.nowMs + (ctx.data.initialDelayMs ?? interval * 0.5);
   }
 
+  getFacing(): 1 | -1 {
+    return this.facing;
+  }
+
   jam(nowMs: number, durationMs: number): boolean {
     this.jammedUntil = Math.max(this.jammedUntil, nowMs + durationMs);
     this.charging = false;
     return true;
   }
 
+  onGloriaPulse(nowMs: number, durationMs = 4500): GloriaPulseResult | null {
+    this.jam(nowMs, durationMs);
+    return { outcome: 'jammed', label: 'TORRETTA JAM!' };
+  }
+
   update(ctx: EnemyContext): void {
-    const { sprite, body, data, nowMs, playerX, playerY } = ctx;
+    const { sprite, body, data, nowMs, dtSec, timeScale, playerX, playerY } = ctx;
+    if (timeScale < 1) {
+      this.nextFireAt += (1 - timeScale) * dtSec * 1000;
+    }
     body.setVelocityX(0);
     sprite.setFlipX(this.facing < 0);
 
@@ -410,14 +839,12 @@ export class TurretBehavior implements EnemyBehavior {
       ctx.onFloatingText(ctx.sprite.x, ctx.sprite.y - 26, 'DISATTIVATA!', '#49e2ff');
       return 'jammed';
     }
-    if (player.isInvulnerable(ctx.nowMs)) return 'ignored';
-    const knockDir = player.sprite.x < ctx.sprite.x ? -1 : 1;
-    return player.hurt(ctx.nowMs, knockDir) ? 'hurt' : 'ignored';
+    return hurtPlayerFromContact(ctx, player);
   }
 }
 
 // ---------------------------------------------------------------------------
-// 4. Drone Volante (Lag Drone — aerial patrol + gentle dive swoop)
+// 4. Drone Volante / Corvo-Vespone (Lag Drone — aerial patrol + gentle dive swoop)
 // ---------------------------------------------------------------------------
 export class DroneBehavior implements EnemyBehavior {
   readonly initialFrame = 3;
@@ -436,15 +863,19 @@ export class DroneBehavior implements EnemyBehavior {
     this.hoverPhase = (ctx.data.x % 200) * 0.03;
   }
 
+  getFacing(): 1 | -1 {
+    return this.direction;
+  }
+
   update(ctx: EnemyContext): void {
-    const { sprite, body, data, nowMs, dtSec, playerX, playerY } = ctx;
+    const { sprite, body, data, dtSec, timeScale, playerX, playerY } = ctx;
     if (sprite.x <= data.patrolMinX) {
       this.direction = 1;
     } else if (sprite.x >= data.patrolMaxX) {
       this.direction = -1;
     }
 
-    body.setVelocityX(this.direction * data.speed);
+    body.setVelocityX(this.direction * data.speed * timeScale);
     sprite.setFlipX(this.direction < 0);
     sprite.setAngle(this.direction * 6);
 
@@ -452,10 +883,10 @@ export class DroneBehavior implements EnemyBehavior {
     const nearX = Math.abs(playerX - sprite.x) < 115;
     const playerBelow = playerY > this.baseY + 24 && playerY < this.baseY + 190;
     const targetSwoop = nearX && playerBelow ? 38 : 0;
-    this.swoopOffset = lerp(this.swoopOffset, targetSwoop, Math.min(1, dtSec * 4));
+    this.swoopOffset = lerp(this.swoopOffset, targetSwoop, Math.min(1, dtSec * timeScale * 4));
 
-    const hoverY =
-      this.baseY + Math.sin(nowMs * 0.0042 + this.hoverPhase) * 16 + this.swoopOffset;
+    this.hoverPhase += dtSec * timeScale * 4.2;
+    const hoverY = this.baseY + Math.sin(this.hoverPhase) * 16 + this.swoopOffset;
     sprite.setY(hoverY);
   }
 
@@ -469,9 +900,452 @@ export class DroneBehavior implements EnemyBehavior {
       player.bounceFromStomp();
       return 'stomped';
     }
-    if (player.isInvulnerable(ctx.nowMs)) return 'ignored';
-    const knockDir = player.sprite.x < ctx.sprite.x ? -1 : 1;
-    return player.hurt(ctx.nowMs, knockDir) ? 'hurt' : 'ignored';
+    return hurtPlayerFromContact(ctx, player);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 5. Spinoso (Spiky — non-stompable, shell-defeatable, slowable by Gloria [E])
+// ---------------------------------------------------------------------------
+export class SpikyBehavior implements EnemyBehavior {
+  readonly initialFrame = 5;
+  readonly scale = 0.29;
+  readonly hitbox = { w: 122, h: 102, ox: 35, oy: 84 };
+  readonly allowGravity = true;
+
+  private direction: 1 | -1 = -1;
+  private slowedUntil = 0;
+  private walkPhase = 0;
+
+  init(ctx: EnemyContext): void {
+    this.direction = ctx.data.facing ?? -1;
+    this.walkPhase = (ctx.data.x % 120) * 0.05;
+  }
+
+  getFacing(): 1 | -1 {
+    return this.direction;
+  }
+
+  onGloriaPulse(nowMs: number, durationMs = SPIKY_GLORIA_SLOW_MS): GloriaPulseResult | null {
+    this.slowedUntil = Math.max(this.slowedUntil, nowMs + durationMs);
+    return { outcome: 'slowed', label: 'RALLENTATO!' };
+  }
+
+  update(ctx: EnemyContext): void {
+    const { sprite, body, data, nowMs, dtSec, timeScale } = ctx;
+    if (sprite.x <= data.patrolMinX || body.blocked.left) {
+      this.direction = 1;
+    } else if (sprite.x >= data.patrolMaxX || body.blocked.right) {
+      this.direction = -1;
+    }
+
+    const slowMult = computeSpikySpeedMultiplier(nowMs, this.slowedUntil);
+    const effectiveScale = timeScale * slowMult;
+    body.setVelocityX(this.direction * data.speed * effectiveScale);
+    sprite.setFlipX(this.direction < 0);
+    this.walkPhase += dtSec * effectiveScale * 10;
+    sprite.setAngle(Math.sin(this.walkPhase) * 3.5);
+
+    if (slowMult < 1) {
+      sprite.setTint(0x9be8ff);
+    } else {
+      sprite.clearTint();
+    }
+  }
+
+  onPlayerCollision(
+    ctx: EnemyContext,
+    player: Player,
+    isStomp: boolean,
+  ): EnemyCollisionResult {
+    const outcome = resolveSpikyPlayerHit({
+      isStomp,
+      isInvulnerable: player.isInvulnerable(ctx.nowMs),
+    });
+    if (outcome === 'ignored') return 'ignored';
+
+    if (isStomp) {
+      ctx.onFloatingText(ctx.sprite.x, ctx.sprite.y - 26, 'SPINE!', '#ff5983');
+    }
+    return hurtPlayerFromContact(ctx, player);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 6. Caricatore (Charger — patrol -> sightline telegraph -> charge -> 2.5s stun)
+// ---------------------------------------------------------------------------
+export class ChargerBehavior implements EnemyBehavior {
+  readonly initialFrame = 6;
+  readonly scale = 0.32;
+  readonly hitbox = { w: 128, h: 108, ox: 32, oy: 78 };
+  readonly allowGravity = true;
+
+  private fsm: ChargerFsmState = createChargerFsm(-1);
+  private walkPhase = 0;
+  private stunStars: Phaser.GameObjects.Arc[] = [];
+
+  init(ctx: EnemyContext): void {
+    this.fsm = createChargerFsm(ctx.data.facing ?? -1);
+    this.walkPhase = (ctx.data.x % 110) * 0.04;
+  }
+
+  getFacing(): 1 | -1 {
+    return this.fsm.direction;
+  }
+
+  isVulnerableState(): boolean {
+    return this.fsm.state === 'stunned';
+  }
+
+  destroy(): void {
+    destroyStunStars(this.stunStars);
+  }
+
+  update(ctx: EnemyContext): void {
+    const { sprite, body, data, nowMs, dtSec, timeScale, playerX, playerY } = ctx;
+    if (timeScale < 1 && this.fsm.state !== 'patrol') {
+      this.fsm = {
+        ...this.fsm,
+        stateUntilMs: this.fsm.stateUntilMs + (1 - timeScale) * dtSec * 1000,
+      };
+    }
+
+    const atPlatformEdge =
+      (this.fsm.direction < 0 && sprite.x <= data.patrolMinX + 4) ||
+      (this.fsm.direction > 0 && sprite.x >= data.patrolMaxX - 4);
+
+    const step = stepChargerFsm(this.fsm, {
+      nowMs,
+      enemyX: sprite.x,
+      enemyY: sprite.y,
+      playerX,
+      playerY,
+      patrolMinX: data.patrolMinX,
+      patrolMaxX: data.patrolMaxX,
+      blockedLeft: body.blocked.left,
+      blockedRight: body.blocked.right,
+      atPlatformEdge,
+    });
+    this.fsm = step.fsm;
+
+    if (step.event === 'start_telegraph') {
+      ctx.onFloatingText(sprite.x, sprite.y - 30, 'GRRR!', '#ffae42');
+      this.spawnSnortPuff(ctx);
+      audioSystem.playBlockBump();
+    } else if (step.event === 'start_charge') {
+      audioSystem.playShellKick();
+    } else if (step.event === 'impact_stun') {
+      ctx.onFloatingText(sprite.x, sprite.y - 30, 'STORDITO!', '#ffe066');
+      audioSystem.playBlockBump();
+      ctx.scene.cameras.main.shake(60, 0.0035);
+      // Small recoil hop on impact
+      if (body.blocked.down) {
+        body.setVelocityY(-180);
+      }
+    }
+
+    sprite.setFlipX(this.fsm.direction < 0);
+
+    if (this.fsm.state === 'patrol') {
+      body.setVelocityX(this.fsm.direction * data.speed * timeScale);
+      sprite.clearTint();
+      this.walkPhase += dtSec * timeScale * 8;
+      sprite.setAngle(Math.sin(this.walkPhase) * 2.8);
+    } else if (this.fsm.state === 'telegraph') {
+      body.setVelocityX(0);
+      sprite.setTint(0xffb36b);
+      sprite.setAngle(-this.fsm.direction * 9 + Math.sin(nowMs * 0.08) * 3);
+    } else if (this.fsm.state === 'charging') {
+      body.setVelocityX(this.fsm.direction * CHARGER_CHARGE_SPEED * timeScale);
+      sprite.setTint(0xff7854);
+      sprite.setAngle(this.fsm.direction * 7);
+    } else {
+      // stunned (2.5s with orbiting stars)
+      body.setVelocityX(0);
+      sprite.setTint(0x9ea8c8);
+      sprite.setAngle(Math.sin(nowMs * 0.03) * 6);
+    }
+
+    updateStunStarsVisual(
+      this.stunStars,
+      ctx.scene,
+      sprite.x,
+      body.top - 10,
+      nowMs,
+      this.fsm.state === 'stunned',
+      0xffe066,
+    );
+  }
+
+  onPlayerCollision(
+    ctx: EnemyContext,
+    player: Player,
+    isStomp: boolean,
+  ): EnemyCollisionResult {
+    const outcome = resolveChargerPlayerHit(this.fsm.state, isStomp);
+    if (outcome === 'stomped') {
+      this.destroy();
+      ctx.onDefeat(false);
+      player.bounceFromStomp();
+      return 'stomped';
+    }
+    if (outcome === 'blocked') {
+      player.bounceFromStomp(-440);
+      audioSystem.playBlockBump();
+      ctx.onFloatingText(ctx.sprite.x, ctx.sprite.y - 28, 'CORAZZATO!', '#ffb36b');
+      return 'blocked';
+    }
+    return hurtPlayerFromContact(ctx, player);
+  }
+
+  private spawnSnortPuff(ctx: EnemyContext): void {
+    const px = ctx.sprite.x + this.fsm.direction * 22;
+    const py = ctx.sprite.y - 4;
+    for (let i = 0; i < 2; i++) {
+      const puff = ctx.scene.add
+        .circle(px, py - i * 6, 6 + i * 2, 0xfff0d4, 0.85)
+        .setDepth(23);
+      ctx.scene.tweens.add({
+        targets: puff,
+        x: px + this.fsm.direction * (16 + i * 10),
+        y: py - 14 - i * 8,
+        scale: 1.7,
+        alpha: 0,
+        duration: 280,
+        ease: 'Quad.Out',
+        onComplete: () => puff.destroy(),
+      });
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 7. Scudato (Shield Guard — blocks front stomps & shells, weak behind or Gloria [E])
+// ---------------------------------------------------------------------------
+export class ShieldGuardBehavior implements EnemyBehavior {
+  readonly initialFrame = 7;
+  readonly scale = 0.33;
+  readonly hitbox = { w: 112, h: 138, ox: 40, oy: 49 };
+  readonly allowGravity = true;
+
+  private direction: 1 | -1 = -1;
+  private disarmedUntil = 0;
+  private walkPhase = 0;
+  private stunStars: Phaser.GameObjects.Arc[] = [];
+
+  init(ctx: EnemyContext): void {
+    this.direction = ctx.data.facing ?? -1;
+    this.walkPhase = (ctx.data.x % 90) * 0.05;
+  }
+
+  getFacing(): 1 | -1 {
+    return this.direction;
+  }
+
+  isVulnerableState(nowMs: number): boolean {
+    return nowMs < this.disarmedUntil;
+  }
+
+  destroy(): void {
+    destroyStunStars(this.stunStars);
+  }
+
+  onGloriaPulse(nowMs: number, durationMs = SHIELD_GUARD_DISARM_MS): GloriaPulseResult | null {
+    this.disarmedUntil = Math.max(this.disarmedUntil, nowMs + durationMs);
+    return { outcome: 'disarmed', label: 'SCUDO DISARMATO!' };
+  }
+
+  update(ctx: EnemyContext): void {
+    const { sprite, body, data, nowMs, dtSec, timeScale } = ctx;
+    const disarmed = nowMs < this.disarmedUntil;
+
+    if (disarmed) {
+      body.setVelocityX(0);
+      sprite.setTint(0x9ca6c4);
+      sprite.setAngle(Math.sin(nowMs * 0.032) * 5);
+    } else {
+      if (data.patrolMaxX - data.patrolMinX > 12) {
+        if (sprite.x <= data.patrolMinX || body.blocked.left) {
+          this.direction = 1;
+        } else if (sprite.x >= data.patrolMaxX || body.blocked.right) {
+          this.direction = -1;
+        }
+        body.setVelocityX(this.direction * data.speed * timeScale);
+        this.walkPhase += dtSec * timeScale * 6.5;
+        sprite.setAngle(Math.sin(this.walkPhase) * 1.8);
+      } else {
+        body.setVelocityX(0);
+        sprite.setAngle(0);
+      }
+      sprite.clearTint();
+    }
+
+    sprite.setFlipX(this.direction < 0);
+    updateStunStarsVisual(
+      this.stunStars,
+      ctx.scene,
+      sprite.x,
+      body.top - 10,
+      nowMs,
+      disarmed,
+      0x7bf1e8,
+    );
+  }
+
+  onShellHit(ctx: EnemyContext, shellX: number): 'defeated' | 'deflected' {
+    const disarmed = ctx.nowMs < this.disarmedUntil;
+    const res = resolveShieldGuardShellHit({
+      enemyX: ctx.sprite.x,
+      enemyFacing: this.direction,
+      shellX,
+      isDisarmed: disarmed,
+    });
+    if (res === 'deflected') {
+      audioSystem.playBlockBump();
+      ctx.onFloatingText(ctx.sprite.x, ctx.sprite.y - 28, 'RESPINTO!', '#7bf1e8');
+      return 'deflected';
+    }
+    this.destroy();
+    return 'defeated';
+  }
+
+  onPlayerCollision(
+    ctx: EnemyContext,
+    player: Player,
+    isStomp: boolean,
+  ): EnemyCollisionResult {
+    const disarmed = ctx.nowMs < this.disarmedUntil;
+    const outcome = resolveShieldGuardPlayerHit({
+      enemyX: ctx.sprite.x,
+      enemyFacing: this.direction,
+      playerX: player.sprite.x,
+      isStomp,
+      isDisarmed: disarmed,
+    });
+
+    if (outcome === 'stomped') {
+      this.destroy();
+      ctx.onDefeat(false);
+      player.bounceFromStomp();
+      return 'stomped';
+    }
+
+    if (outcome === 'blocked') {
+      player.bounceFromStomp(-420);
+      player.body.setVelocityX(this.direction * 220);
+      audioSystem.playBlockBump();
+      ctx.onFloatingText(ctx.sprite.x, ctx.sprite.y - 28, 'SCUDO!', '#49e2ff');
+      return 'blocked';
+    }
+
+    return hurtPlayerFromContact(ctx, player);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 8. Salterino (Hopper — pauses & parabolic hops; mid-air stomp grants super-bounce)
+// ---------------------------------------------------------------------------
+export class HopperBehavior implements EnemyBehavior {
+  readonly initialFrame = 8;
+  readonly scale = 0.3;
+  readonly hitbox = { w: 112, h: 108, ox: 40, oy: 78 };
+  readonly allowGravity = true;
+
+  private fsm: HopperFsmState = createHopperFsm(-1);
+
+  init(ctx: EnemyContext): void {
+    const delay = ctx.data.initialDelayMs ?? 350 + (ctx.data.x % 400);
+    this.fsm = createHopperFsm(ctx.data.facing ?? -1, ctx.nowMs, delay);
+  }
+
+  getFacing(): 1 | -1 {
+    return this.fsm.direction;
+  }
+
+  update(ctx: EnemyContext): void {
+    const { sprite, body, data, nowMs, dtSec, timeScale } = ctx;
+    if (timeScale < 1 && this.fsm.state === 'paused') {
+      this.fsm = {
+        ...this.fsm,
+        nextHopAtMs: this.fsm.nextHopAtMs + (1 - timeScale) * dtSec * 1000,
+      };
+    }
+
+    const isGrounded = body.blocked.down || body.touching.down;
+    const step = stepHopperFsm(this.fsm, {
+      nowMs,
+      isGrounded,
+      enemyX: sprite.x,
+      patrolMinX: data.patrolMinX,
+      patrolMaxX: data.patrolMaxX,
+      blockedLeft: body.blocked.left,
+      blockedRight: body.blocked.right,
+    });
+    this.fsm = step.fsm;
+
+    if (step.event === 'hop') {
+      body.setVelocityY(HOPPER_JUMP_VELOCITY);
+      body.setVelocityX(this.fsm.direction * Math.max(115, data.speed) * timeScale);
+      sprite.setScale(this.scale * 0.9, this.scale * 1.12);
+      ctx.scene.tweens.add({
+        targets: sprite,
+        scaleX: this.scale,
+        scaleY: this.scale,
+        duration: 180,
+        ease: 'Quad.Out',
+      });
+    } else if (step.event === 'landed') {
+      body.setVelocityX(0);
+      sprite.setScale(this.scale * 1.15, this.scale * 0.85);
+      ctx.scene.tweens.add({
+        targets: sprite,
+        scaleX: this.scale,
+        scaleY: this.scale,
+        duration: 160,
+        ease: 'Back.Out',
+      });
+    } else if (this.fsm.state === 'airborne') {
+      if (body.blocked.left) {
+        this.fsm = { ...this.fsm, direction: 1 };
+      } else if (body.blocked.right) {
+        this.fsm = { ...this.fsm, direction: -1 };
+      }
+      body.setVelocityX(this.fsm.direction * Math.max(115, data.speed) * timeScale);
+      sprite.setAngle(clamp(body.velocity.y * 0.025 * this.fsm.direction, -14, 14));
+    } else {
+      body.setVelocityX(0);
+      const timeUntilHop = this.fsm.nextHopAtMs - nowMs;
+      // Anticipation crouch just before jumping
+      if (timeUntilHop > 0 && timeUntilHop < 200) {
+        sprite.setAngle(0);
+        sprite.setScale(this.scale * 1.08, this.scale * 0.92);
+      } else {
+        sprite.setAngle(0);
+        sprite.setScale(this.scale, this.scale);
+      }
+    }
+
+    sprite.setFlipX(this.fsm.direction < 0);
+  }
+
+  onPlayerCollision(
+    ctx: EnemyContext,
+    player: Player,
+    isStomp: boolean,
+  ): EnemyCollisionResult {
+    if (isStomp) {
+      const isAirborne =
+        this.fsm.state === 'airborne' || !(ctx.body.blocked.down || ctx.body.touching.down);
+      const { bounceVelocity, isSuperBounce } = computeHopperStompBounce(isAirborne);
+      ctx.onDefeat(false);
+      player.bounceFromStomp(bounceVelocity);
+      if (isSuperBounce) {
+        audioSystem.playSpring();
+        ctx.onFloatingText(ctx.sprite.x, ctx.sprite.y - 34, 'SUPER SALTO!', '#7bf1e8');
+      }
+      return 'stomped';
+    }
+    return hurtPlayerFromContact(ctx, player);
   }
 }
 
@@ -485,5 +1359,13 @@ export function createEnemyBehavior(kind: EnemyKind): EnemyBehavior {
       return new TurretBehavior();
     case 'lag_drone':
       return new DroneBehavior();
+    case 'spiky':
+      return new SpikyBehavior();
+    case 'charger':
+      return new ChargerBehavior();
+    case 'shield_guard':
+      return new ShieldGuardBehavior();
+    case 'hopper':
+      return new HopperBehavior();
   }
 }
