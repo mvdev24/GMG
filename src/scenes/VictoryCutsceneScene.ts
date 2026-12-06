@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { GAME_HEIGHT, GAME_WIDTH, SCENES, setupHdCamera, uiTextStyle } from '@/core/Constants';
+import { EventBus } from '@/core/EventBus';
 import { getNewlyUnlockedAbilitiesForWorld } from '@/data/abilities';
 import { WORLD1_LEVEL1 } from '@/data/levels/world1_level1';
 import type { DialogueLine, LevelDefinition } from '@/data/types';
@@ -46,6 +47,7 @@ export class VictoryCutsceneScene extends Phaser.Scene {
 
   create(): void {
     setupHdCamera(this);
+    EventBus.emit('scene:active', { scene: SCENES.VICTORY });
     this.cameras.main.fadeIn(500, 12, 10, 26);
     this.drawStarlitScene();
     this.createDialoguePhase();

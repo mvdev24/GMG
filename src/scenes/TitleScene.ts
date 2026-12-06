@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { GAME_HEIGHT, GAME_WIDTH, SCENES, setupHdCamera, uiTextStyle } from '@/core/Constants';
+import { EventBus } from '@/core/EventBus';
 import { WORLDS } from '@/data/worlds';
 import { audioSystem } from '@/systems/AudioSystem';
 import { saveSystem } from '@/systems/SaveSystem';
@@ -15,6 +16,7 @@ export class TitleScene extends Phaser.Scene {
 
   create(): void {
     setupHdCamera(this);
+    EventBus.emit('scene:active', { scene: SCENES.TITLE });
     this.drawNightBackdrop();
     this.drawTitleAndCharacters();
     this.drawActionButtons();

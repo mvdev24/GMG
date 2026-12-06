@@ -72,9 +72,8 @@ export class UIScene extends Phaser.Scene {
   private abilityToastTitle!: Phaser.GameObjects.Text;
   private abilityToastDesc!: Phaser.GameObjects.Text;
 
-  private touchContainer!: Phaser.GameObjects.Container;
-  private touchAbilityLabel: Phaser.GameObjects.Text | null = null;
-  private touchVisible = false;
+  private padBtn!: Phaser.GameObjects.Rectangle;
+  private padBtnLabel!: Phaser.GameObjects.Text;
 
   private pauseOverlay!: Phaser.GameObjects.Container;
   private pauseRelaxBtn!: Phaser.GameObjects.Rectangle;
@@ -106,7 +105,6 @@ export class UIScene extends Phaser.Scene {
     this.createDialogueBox();
     this.createSouvenirToast();
     this.createAbilityToast();
-    this.createTouchControls();
     this.createPauseOverlay();
 
     this.unsubscribers.push(
@@ -117,6 +115,7 @@ export class UIScene extends Phaser.Scene {
       EventBus.on('timer:status', (payload) => this.applyTimerStatus(payload)),
       EventBus.on('powerup:status', (payload) => this.applyPowerUpStatus(payload)),
       EventBus.on('relax:changed', ({ relaxMode }) => this.syncPauseRelaxButton(relaxMode)),
+      EventBus.on('gamepad:visibility', ({ visible }) => this.syncPadButtonVisual(visible)),
       EventBus.on('dialogue:show', (payload) =>
         this.showDialogue(payload.lines, payload.autoCloseMs),
       ),
@@ -256,13 +255,13 @@ export class UIScene extends Phaser.Scene {
       .setOrigin(1, 0.5)
       .setDepth(12);
 
-    // Touch controls toggle button
-    const touchBtn = this.add
+    // Touch gamepad toggle button (controls the HTML ergonomic MobileGamepad)
+    this.padBtn = this.add
       .rectangle(GAME_WIDTH - 126, 26, 40, 30, 0x262045)
       .setStrokeStyle(1.5, 0x5c508a)
       .setInteractive({ useHandCursor: true })
       .setDepth(12);
-    this.add
+    this.padBtnLabel = this.add
       .text(
         GAME_WIDTH - 126,
         26,
@@ -275,9 +274,8 @@ export class UIScene extends Phaser.Scene {
       )
       .setOrigin(0.5)
       .setDepth(13);
-    touchBtn.on('pointerdown', () => {
-      this.touchVisible = !this.touchVisible;
-      this.touchContainer.setVisible(this.touchVisible);
+    this.padBtn.on('pointerdown', () => {
+      EventBus.emit('gamepad:toggle');
     });
 
     // Mute toggle
@@ -481,10 +479,8 @@ export class UIScene extends Phaser.Scene {
         this.flashPowerContainer.setVisible(true);
         this.flashPowerBarFill.width = Math.max(2, Math.round(152 * ratio));
         this.flashPowerLabel.setText(`FLASH ${f.shotsRemaining}/${f.maxShots} · ${secs}s`);
-        this.touchAbilityLabel?.setText('FLASH!');
       } else {
         this.flashPowerContainer.setVisible(false);
-        this.touchAbilityLabel?.setText('ABILITÀ');
       }
     }
 
@@ -897,140 +893,12 @@ export class UIScene extends Phaser.Scene {
     });
   }
 
-  private createTouchControls(): void {
-    const isTouchDevice =
-      this.sys.game.device.input.touch ||
-      (typeof window !== 'undefined' &&
-        typeof window.matchMedia === 'function' &&
-        window.matchMedia('(pointer: coarse)').matches);
-
-    this.touchVisible = Boolean(isTouchDevice);
-    const container = this.add.container(0, 0).setDepth(35).setVisible(this.touchVisible);
-
-    // Left / Down / Right D-pad
-    this.makeHoldPadButton(container, 56, GAME_HEIGHT - 56, 62, 62, '◀', (down) => {
-      EventBus.emit('touch:input', { left: down });
-    });
-    this.makeHoldPadButton(container, 126, GAME_HEIGHT - 44, 54, 48, '▼', (down) => {
-      EventBus.emit('touch:input', { down });
-    });
-    this.makeHoldPadButton(container, 196, GAME_HEIGHT - 56, 62, 62, '▶', (down) => {
-      EventBus.emit('touch:input', { right: down });
-    });
-
-    // Swap, Ability, Jump on right side
-    this.makeTapPadButton(
-      container,
-      GAME_WIDTH - 244,
-      GAME_HEIGHT - 48,
-      78,
-      48,
-      'CAMBIA',
-      () => {
-        EventBus.emit('touch:input', { swapPressed: true });
-      },
-    );
-    this.touchAbilityLabel = this.makeTapPadButton(
-      container,
-      GAME_WIDTH - 156,
-      GAME_HEIGHT - 48,
-      82,
-      48,
-      'ABILITÀ',
-      () => {
-        EventBus.emit('touch:input', { abilityPressed: true });
-      },
-    );
-    this.makeHoldPadButton(
-      container,
-      GAME_WIDTH - 60,
-      GAME_HEIGHT - 60,
-      84,
-      84,
-      'SALTA',
-      (down) => {
-        EventBus.emit('touch:input', { jumpPressed: down });
-      },
-    );
-
-    this.touchContainer = container;
-  }
-
-  private makeHoldPadButton(
-    parent: Phaser.GameObjects.Container,
-    x: number,
-    y: number,
-    w: number,
-    h: number,
-    label: string,
-    onState: (down: boolean) => void,
-  ): void {
-    const bg = this.add
-      .rectangle(x, y, w, h, 0x1c1736, 0.58)
-      .setStrokeStyle(2, 0x7664bd, 0.8)
-      .setInteractive();
-    const txt = this.add
-      .text(
-        x,
-        y,
-        label,
-        uiTextStyle({
-          fontSize: '15px',
-          color: '#ffffff',
-          fontStyle: 'bold',
-        }),
-      )
-      .setOrigin(0.5);
-
-    bg.on('pointerdown', () => {
-      bg.setFillStyle(0x48a89f, 0.78);
-      onState(true);
-    });
-    const release = () => {
-      bg.setFillStyle(0x1c1736, 0.58);
-      onState(false);
-    };
-    bg.on('pointerup', release);
-    bg.on('pointerout', release);
-
-    parent.add([bg, txt]);
-  }
-
-  private makeTapPadButton(
-    parent: Phaser.GameObjects.Container,
-    x: number,
-    y: number,
-    w: number,
-    h: number,
-    label: string,
-    onTap: () => void,
-  ): Phaser.GameObjects.Text {
-    const bg = this.add
-      .rectangle(x, y, w, h, 0x261e47, 0.65)
-      .setStrokeStyle(2, 0xf57693, 0.85)
-      .setInteractive();
-    const txt = this.add
-      .text(
-        x,
-        y,
-        label,
-        uiTextStyle({
-          fontSize: '13px',
-          color: '#ffffff',
-          fontStyle: 'bold',
-        }),
-      )
-      .setOrigin(0.5);
-
-    bg.on('pointerdown', () => {
-      bg.setFillStyle(0xf57693, 0.8);
-      onTap();
-    });
-    bg.on('pointerup', () => bg.setFillStyle(0x261e47, 0.65));
-    bg.on('pointerout', () => bg.setFillStyle(0x261e47, 0.65));
-
-    parent.add([bg, txt]);
-    return txt;
+  private syncPadButtonVisual(visible: boolean): void {
+    if (!this.padBtn || !this.padBtnLabel) return;
+    this.padBtn
+      .setFillStyle(visible ? 0x246b68 : 0x262045)
+      .setStrokeStyle(1.5, visible ? 0x7bf1e8 : 0x5c508a);
+    this.padBtnLabel.setColor(visible ? '#e8fffe' : '#ffffff');
   }
 
   private createPauseOverlay(): void {

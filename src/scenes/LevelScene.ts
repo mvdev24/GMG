@@ -310,6 +310,8 @@ export class LevelScene extends Phaser.Scene {
       levelId: this.levelDef.id,
       levelTitle: `${this.levelDef.code} · ${this.levelDef.name}`,
     });
+    EventBus.emit('scene:active', { scene: SCENES.LEVEL });
+    EventBus.emit('level:pause-state', { paused: false });
     this.emitHudState();
 
     // Show intro narrative after a short breath
@@ -1079,6 +1081,7 @@ export class LevelScene extends Phaser.Scene {
     });
 
     EventBus.emit('dialogue:hide');
+    EventBus.emit('scene:active', { scene: SCENES.VICTORY });
 
     this.cameras.main.fadeOut(650, 12, 10, 26);
     this.cameras.main.once('camerafadeoutcomplete', () => {

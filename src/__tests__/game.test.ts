@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import indexHtmlSource from '../../index.html?raw';
+import manifestRaw from '../../public/manifest.webmanifest?raw';
 import {
   computeGravityMultiplier,
   computeParallaxOffset,
@@ -7,6 +9,7 @@ import {
   isWithinCoyoteTime,
   isWithinJumpBuffer,
   PHYSICS,
+  SCENES,
   TILE_SIZE,
 } from '@/core/Constants';
 import { isDebugUnlockAll, resolveDebugLevelId, setDebugUnlockAll } from '@/core/DebugTools';
@@ -61,7 +64,11 @@ import {
 } from '@/entities/EnemyBehaviors';
 import bootSceneSource from '@/scenes/BootScene.ts?raw';
 import levelSceneSource from '@/scenes/LevelScene.ts?raw';
+import titleSceneSource from '@/scenes/TitleScene.ts?raw';
 import uiSceneSource from '@/scenes/UIScene.ts?raw';
+import victorySceneSource from '@/scenes/VictoryCutsceneScene.ts?raw';
+import worldMapSceneSource from '@/scenes/WorldMapScene.ts?raw';
+import mainTsSource from '@/main.ts?raw';
 import {
   computeComboPitchHz,
   MUSIC_TRACKS,
@@ -123,11 +130,23 @@ import {
   STANDARD_MAX_HP,
 } from '@/systems/RelaxMode';
 import {
+  computeDpadDirection,
+  computeGamepadVisibility,
+  DEFAULT_DPAD_DEADZONE,
+  resolveAbilityButtonPresentation,
+  resolveSwapButtonPresentation,
+  toggleGamepadOverride,
+} from '@/systems/MobileGamepad';
+import {
   CURRENT_SAVE_VERSION,
   MemoryStorage,
   SAVE_STORAGE_KEY,
   SaveSystem,
 } from '@/systems/SaveSystem';
+import {
+  computeViewportLayout,
+  shouldShowIosInstallBanner,
+} from '@/systems/ViewportLayout';
 
 describe('HD 16-Bit Resolution & Tile Grid', () => {
   it('uses 960x540 HD canvas with 32x32 tile size', () => {
@@ -1908,5 +1927,334 @@ describe('GP-4 — Modular LevelScene, Active Power-Ups, Personality Poses, Rela
       expect(lvl.enemies.length).toBeGreaterThan(0);
       expect(lvl.checkpoints.length).toBeGreaterThanOrEqual(2);
     }
+  });
+});
+
+describe('Mobile / iPhone Safari Fullscreen, Portrait/Landscape Layout & Touch Gamepad', () => {
+  it('computes continuous slide-to-steer D-Pad directions with deadzone and forgiving horizontal zones', () => {
+    const rect = { left: 20, top: 300, width: 140, height: 140 };
+    const cx = rect.left + rect.width / 2; // 90
+    const cy = rect.top + rect.height / 2; // 370
+
+    // Center & inside deadzone -> neutral
+    const center = computeDpadDirection(cx, cy, rect, DEFAULT_DPAD_DEADZONE);
+    expect(center).toMatchObject({ left: false, right: false, down: false, direction: 'none' });
+    const slightDrift = computeDpadDirection(cx + 8, cy + 5, rect, DEFAULT_DPAD_DEADZONE);
+    expect(slightDrift).toMatchObject({ left: false, right: false, down: false, direction: 'none' });
+
+    // Pure left & pure right
+    expect(computeDpadDirection(cx - 50, cy, rect)).toMatchObject({
+      left: true,
+      right: false,
+      down: false,
+      direction: 'left',
+    });
+    expect(computeDpadDirection(cx + 50, cy, rect)).toMatchObject({
+      left: false,
+      right: true,
+      down: false,
+      direction: 'right',
+    });
+
+    // Forgiving slight diagonal thumb angles keep horizontal running without accidental crouch
+    expect(computeDpadDirection(cx + 52, cy + 24, rect)).toMatchObject({
+      left: false,
+      right: true,
+      down: false,
+      direction: 'right',
+    });
+    expect(computeDpadDirection(cx - 52, cy + 24, rect)).toMatchObject({
+      left: true,
+      right: false,
+      down: false,
+      direction: 'left',
+    });
+
+    // Deliberate downward angle -> crouch (down only)
+    expect(computeDpadDirection(cx, cy + 55, rect)).toMatchObject({
+      left: false,
+      right: false,
+      down: true,
+      direction: 'down',
+    });
+    expect(computeDpadDirection(cx + 12, cy + 56, rect)).toMatchObject({
+      left: false,
+      right: false,
+      down: true,
+      direction: 'down',
+    });
+
+    // Straight up stays neutral (avoids left/right jitter since jump is on right thumb)
+    expect(computeDpadDirection(cx, cy - 55, rect)).toMatchObject({
+      left: false,
+      right: false,
+      down: false,
+      direction: 'none',
+    });
+
+    // Dragging outside the disc clamps thumb offset to unit circle while keeping steering
+    const farRight = computeDpadDirection(cx + 180, cy, rect);
+    expect(farRight.right).toBe(true);
+    expect(farRight.thumbNormX).toBeCloseTo(1, 5);
+    expect(farRight.thumbNormY).toBeCloseTo(0, 5);
+  });
+
+  it('computes adaptive Desktop, Landscape Edge-Overlay, and Portrait Console (Game Boy / DS) layouts', () => {
+    // 1. Desktop (gamepad hidden): full centered viewport, no controls
+    const desktop = computeViewportLayout({
+      width: 1440,
+      height: 900,
+      isTouchDevice: false,
+      gamepadVisible: false,
+    });
+    expect(desktop.orientation).toBe('landscape');
+    expect(desktop.mode).toBe('desktop-centered');
+    expect(desktop.controlsPlacement).toBe('none');
+    expect(desktop.stage).toEqual({ top: 0, left: 0, width: 1440, height: 900 });
+    expect(desktop.deckHeight).toBe(0);
+
+    // 2. iPhone Landscape (e.g. 852x393 with Safari visualViewport): 100% real height, edge overlay
+    const iphoneLandscape = computeViewportLayout({
+      width: 852,
+      height: 393,
+      isTouchDevice: true,
+      gamepadVisible: true,
+      safeArea: { left: 59, right: 59, bottom: 21 },
+    });
+    expect(iphoneLandscape.orientation).toBe('landscape');
+    expect(iphoneLandscape.mode).toBe('landscape-touch');
+    expect(iphoneLandscape.controlsPlacement).toBe('overlay-edges');
+    expect(iphoneLandscape.stage).toEqual({ top: 0, left: 0, width: 852, height: 393 });
+    expect(iphoneLandscape.canvas.height).toBe(393);
+    expect(iphoneLandscape.canvas.width).toBe(Math.round((393 * 16) / 9));
+    expect(iphoneLandscape.deckHeight).toBe(0);
+
+    // 3. iPhone Portrait (Game Boy / DS): 100% width anchored under safe-area-inset-top + lower console deck
+    const iphonePortrait = computeViewportLayout({
+      width: 393,
+      height: 660,
+      isTouchDevice: true,
+      gamepadVisible: true,
+      safeArea: { top: 59, bottom: 34 },
+    });
+    expect(iphonePortrait.orientation).toBe('portrait');
+    expect(iphonePortrait.mode).toBe('portrait-console');
+    expect(iphonePortrait.controlsPlacement).toBe('bottom-deck');
+    expect(iphonePortrait.stage.top).toBe(59);
+    expect(iphonePortrait.stage.left).toBe(0);
+    expect(iphonePortrait.stage.width).toBe(393);
+    expect(iphonePortrait.stage.height).toBe(Math.round((393 * 9) / 16));
+    expect(iphonePortrait.deckHeight).toBe(660 - 59 - iphonePortrait.stage.height);
+    expect(iphonePortrait.deckHeight).toBeGreaterThan(300);
+
+    // 4. Portrait menu (gamepad hidden): centered full viewport without deck split
+    const portraitMenu = computeViewportLayout({
+      width: 393,
+      height: 660,
+      isTouchDevice: true,
+      gamepadVisible: false,
+      safeArea: { top: 59, bottom: 34 },
+    });
+    expect(portraitMenu.mode).toBe('desktop-centered');
+    expect(portraitMenu.controlsPlacement).toBe('none');
+    expect(portraitMenu.deckHeight).toBe(0);
+  });
+
+  it('controls gamepad visibility cleanly across scenes, Pause state, and HUD PAD toggle', () => {
+    // Hidden in all non-gameplay scenes even on touch devices or with manualOverride=true
+    for (const scene of [SCENES.BOOT, SCENES.TITLE, SCENES.WORLD_MAP, SCENES.VICTORY]) {
+      expect(
+        computeGamepadVisibility({
+          activeScene: scene,
+          isTouchDevice: true,
+          manualOverride: null,
+          isPaused: false,
+        }),
+      ).toBe(false);
+      expect(
+        computeGamepadVisibility({
+          activeScene: scene,
+          isTouchDevice: false,
+          manualOverride: true,
+          isPaused: false,
+        }),
+      ).toBe(false);
+    }
+
+    // Active automatically in LevelScene on touch devices, hidden during Pause
+    expect(
+      computeGamepadVisibility({
+        activeScene: SCENES.LEVEL,
+        isTouchDevice: true,
+        manualOverride: null,
+        isPaused: false,
+      }),
+    ).toBe(true);
+    expect(
+      computeGamepadVisibility({
+        activeScene: SCENES.LEVEL,
+        isTouchDevice: true,
+        manualOverride: null,
+        isPaused: true,
+      }),
+    ).toBe(false);
+
+    // Desktop defaults hidden in LevelScene, PAD button toggles it ON then OFF for testing
+    const desktopInitial = {
+      activeScene: SCENES.LEVEL,
+      isTouchDevice: false,
+      manualOverride: null as boolean | null,
+      isPaused: false,
+    };
+    expect(computeGamepadVisibility(desktopInitial)).toBe(false);
+    const desktopToggledOn = toggleGamepadOverride(desktopInitial);
+    expect(computeGamepadVisibility(desktopToggledOn)).toBe(true);
+    expect(computeGamepadVisibility({ ...desktopToggledOn, isPaused: true })).toBe(false);
+    const desktopToggledOff = toggleGamepadOverride(desktopToggledOn);
+    expect(computeGamepadVisibility(desktopToggledOff)).toBe(false);
+  });
+
+  it('updates ABILITÀ/CAMBIA labels & colors dynamically and shows iOS PWA banner only on non-standalone iOS Safari', () => {
+    // Character ability presentations
+    const matteoAbility = resolveAbilityButtonPresentation({
+      characterId: 'matteo',
+      unlockedAbilities: ['explorer_pulse', 'strategic_connection'],
+      cameraFlashActive: false,
+    });
+    expect(matteoAbility).toMatchObject({
+      label: 'ABILITÀ',
+      subLabel: 'ESPLORA',
+      accentColor: CHARACTERS.matteo.accentColor,
+      isFlash: false,
+    });
+
+    const gloriaW1 = resolveAbilityButtonPresentation({
+      characterId: 'gloria',
+      unlockedAbilities: ['explorer_pulse', 'strategic_connection'],
+      cameraFlashActive: false,
+    });
+    expect(gloriaW1).toMatchObject({
+      label: 'ABILITÀ',
+      subLabel: 'STRATEGIA',
+      accentColor: CHARACTERS.gloria.accentColor,
+      isFlash: false,
+    });
+
+    const gloriaW2 = resolveAbilityButtonPresentation({
+      characterId: 'gloria',
+      unlockedAbilities: ['explorer_pulse', 'strategic_connection', 'double_jump', 'tactical_map'],
+      cameraFlashActive: false,
+    });
+    expect(gloriaW2.subLabel).toBe('MAPPA');
+
+    const flashActive = resolveAbilityButtonPresentation({
+      characterId: 'matteo',
+      cameraFlashActive: true,
+      cameraFlashShots: 4,
+    });
+    expect(flashActive).toMatchObject({
+      label: 'FLASH!',
+      subLabel: '4 SCATTI',
+      isFlash: true,
+    });
+
+    // Swap button targets the other character
+    expect(resolveSwapButtonPresentation('matteo')).toMatchObject({
+      label: 'CAMBIA',
+      subLabel: 'GLORIA',
+      accentColor: CHARACTERS.gloria.accentColor,
+    });
+    expect(resolveSwapButtonPresentation('gloria')).toMatchObject({
+      label: 'CAMBIA',
+      subLabel: 'MATTEO',
+      accentColor: CHARACTERS.matteo.accentColor,
+    });
+
+    // iOS Safari install banner detection
+    const iphoneSafariUa =
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1';
+    const iphoneChromeUa =
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/125.0.0.0 Mobile/15E148 Safari/604.1';
+    const macSafariUa =
+      'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_5) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15';
+
+    expect(
+      shouldShowIosInstallBanner({
+        userAgent: iphoneSafariUa,
+        maxTouchPoints: 5,
+        isStandalone: false,
+        dismissed: false,
+      }),
+    ).toBe(true);
+    expect(
+      shouldShowIosInstallBanner({
+        userAgent: iphoneSafariUa,
+        maxTouchPoints: 5,
+        isStandalone: true,
+        dismissed: false,
+      }),
+    ).toBe(false);
+    expect(
+      shouldShowIosInstallBanner({
+        userAgent: iphoneSafariUa,
+        maxTouchPoints: 5,
+        isStandalone: false,
+        dismissed: true,
+      }),
+    ).toBe(false);
+    expect(
+      shouldShowIosInstallBanner({
+        userAgent: iphoneChromeUa,
+        maxTouchPoints: 5,
+        isStandalone: false,
+        dismissed: false,
+      }),
+    ).toBe(false);
+    expect(
+      shouldShowIosInstallBanner({
+        userAgent: macSafariUa,
+        maxTouchPoints: 0,
+        isStandalone: false,
+        dismissed: false,
+      }),
+    ).toBe(false);
+  });
+
+  it('wires iOS PWA icons, non-flex #game-container, MobileGamepad, and UIScene PAD toggle cleanly', () => {
+    const manifest = JSON.parse(manifestRaw) as {
+      icons: Array<{ src: string; sizes: string; type: string }>;
+    };
+
+    // Index HTML metadata & structure (no display: flex conflict on #game-container)
+    expect(indexHtmlSource).toContain('apple-touch-icon');
+    expect(indexHtmlSource).toContain('assets/ui/apple-touch-icon.png');
+    expect(indexHtmlSource).toContain('name="mobile-web-app-capable"');
+    expect(indexHtmlSource).toContain('id="app-shell"');
+    expect(indexHtmlSource).not.toContain('display: flex');
+
+    // Main entry imports mobile.css, disables expandParent, and boots ViewportLayoutManager + MobileGamepad
+    expect(mainTsSource).toContain("import '@/styles/mobile.css'");
+    expect(mainTsSource).toContain('expandParent: false');
+    expect(mainTsSource).toContain('new ViewportLayoutManager(');
+    expect(mainTsSource).toContain('new MobileGamepad(');
+
+    // UIScene removed old small Phaser touch rectangles and delegates PAD button to EventBus
+    expect(uiSceneSource).not.toContain('createTouchControls(');
+    expect(uiSceneSource).toContain("'gamepad:toggle'");
+    expect(uiSceneSource).toContain("'gamepad:visibility'");
+
+    // All main scenes broadcast scene:active so MobileGamepad shows only in LevelScene
+    expect(titleSceneSource).toContain("'scene:active'");
+    expect(worldMapSceneSource).toContain("'scene:active'");
+    expect(levelSceneSource).toContain("'scene:active'");
+    expect(victorySceneSource).toContain("'scene:active'");
+
+    // PWA manifest lists both square HD icons
+    expect(manifest.icons.some((i) => i.src === 'assets/ui/apple-touch-icon.png' && i.sizes === '180x180')).toBe(
+      true,
+    );
+    expect(manifest.icons.some((i) => i.src === 'assets/ui/icon-512.png' && i.sizes === '512x512')).toBe(
+      true,
+    );
   });
 });

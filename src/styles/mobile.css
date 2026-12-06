@@ -1,0 +1,539 @@
+:root {
+  --sat: env(safe-area-inset-top, 0px);
+  --sar: env(safe-area-inset-right, 0px);
+  --sab: env(safe-area-inset-bottom, 0px);
+  --sal: env(safe-area-inset-left, 0px);
+  --ability-accent: #48a89f;
+  --swap-accent: #f57693;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+  touch-action: none;
+  background-color: #0b0917;
+  font-family: 'Trebuchet MS', 'Segoe UI', system-ui, -apple-system, sans-serif;
+}
+
+/* Fixed viewport shell sized dynamically from window.visualViewport */
+#app-shell {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100dvh;
+  overflow: hidden;
+  touch-action: none;
+  -webkit-touch-callout: none;
+  background: radial-gradient(circle at 50% 38%, #1b1736 0%, #0b0917 100%);
+}
+
+/*
+ * Block container (NO display: flex) so Phaser.Scale.FIT + autoCenter
+ * never fights flexbox margin calculations on iOS Safari.
+ */
+#game-container {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  overflow: hidden;
+  touch-action: none;
+  background-color: #0b0917;
+}
+
+#game-container canvas {
+  display: block;
+  touch-action: none;
+  -webkit-touch-callout: none;
+}
+
+/* ==========================================================================
+   Ergonomic HTML Touch Gamepad (Landscape Edge Overlay & Portrait Console)
+   ========================================================================== */
+
+.mobile-gamepad {
+  display: none;
+  touch-action: none;
+  -webkit-touch-callout: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.mobile-gamepad.is-visible {
+  display: block;
+}
+
+/* Rotate hint is visible ONLY in portrait console mode */
+.gamepad-rotate-hint {
+  display: none;
+}
+
+/* --- Landscape Overlay: anchored to outer viewport edges & safe areas --- */
+#app-shell[data-layout='landscape-touch'] .mobile-gamepad.is-visible {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  pointer-events: none;
+}
+
+#app-shell[data-layout='landscape-touch'] .gamepad-deck-inner {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+#app-shell[data-layout='landscape-touch'] .gamepad-dpad-zone {
+  position: absolute;
+  left: max(14px, var(--sal));
+  bottom: max(14px, var(--sab));
+  pointer-events: auto;
+}
+
+#app-shell[data-layout='landscape-touch'] .gamepad-actions-zone {
+  position: absolute;
+  right: max(14px, var(--sar));
+  bottom: max(14px, var(--sab));
+  pointer-events: auto;
+}
+
+/* --- Portrait Console (Game Boy / Nintendo DS handheld deck) --- */
+#app-shell[data-layout='portrait-console'] #game-container {
+  box-shadow: 0 3px 18px rgba(0, 0, 0, 0.55);
+}
+
+#app-shell[data-layout='portrait-console'] .mobile-gamepad.is-visible {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(var(--stage-top, 0px) + var(--stage-height, 0px));
+  height: var(--deck-height, 45%);
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 10px max(16px, var(--sar)) max(14px, var(--sab)) max(16px, var(--sal));
+  background: linear-gradient(180deg, #191434 0%, #110e24 58%, #0a0817 100%);
+  border-top: 2px solid rgba(118, 100, 189, 0.48);
+  box-shadow: inset 0 1px 0 rgba(255, 209, 102, 0.16);
+  pointer-events: auto;
+}
+
+#app-shell[data-layout='portrait-console'] .gamepad-rotate-hint {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  align-self: center;
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: rgba(217, 212, 242, 0.78);
+  background: rgba(34, 28, 66, 0.72);
+  border: 1px solid rgba(118, 100, 189, 0.36);
+}
+
+#app-shell[data-layout='portrait-console'] .gamepad-deck-inner {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  max-width: 520px;
+  margin: 0 auto;
+  padding: 6px 4px 10px;
+  gap: 12px;
+}
+
+#app-shell[data-layout='portrait-console'] .gamepad-dpad-zone,
+#app-shell[data-layout='portrait-console'] .gamepad-actions-zone {
+  position: relative;
+  left: auto;
+  right: auto;
+  bottom: auto;
+}
+
+/* --- Continuous Slide-to-Steer D-Pad --- */
+.gamepad-dpad {
+  --dpad-size: clamp(124px, 31vh, 146px);
+  --dpad-x: 0px;
+  --dpad-y: 0px;
+  position: relative;
+  width: var(--dpad-size);
+  height: var(--dpad-size);
+  border-radius: 50%;
+  background: radial-gradient(
+    circle at 50% 45%,
+    rgba(42, 34, 78, 0.72) 0%,
+    rgba(19, 16, 39, 0.84) 72%,
+    rgba(13, 10, 28, 0.9) 100%
+  );
+  border: 2px solid rgba(124, 106, 200, 0.62);
+  box-shadow:
+    0 6px 20px rgba(0, 0, 0, 0.45),
+    inset 0 2px 10px rgba(255, 255, 255, 0.06);
+  touch-action: none;
+  cursor: pointer;
+}
+
+#app-shell[data-layout='portrait-console'] .gamepad-dpad {
+  --dpad-size: clamp(144px, 38vw, 174px);
+  background: radial-gradient(
+    circle at 50% 45%,
+    rgba(47, 38, 88, 0.92) 0%,
+    rgba(22, 18, 45, 0.97) 74%,
+    rgba(14, 11, 30, 1) 100%
+  );
+}
+
+.gamepad-dpad.is-active {
+  border-color: rgba(123, 241, 232, 0.85);
+  box-shadow:
+    0 6px 22px rgba(0, 0, 0, 0.5),
+    0 0 18px rgba(72, 168, 159, 0.28);
+}
+
+/* Cross guide bars inside D-Pad */
+.gamepad-dpad__cross-h,
+.gamepad-dpad__cross-v {
+  position: absolute;
+  pointer-events: none;
+  border-radius: 8px;
+  background: rgba(11, 9, 23, 0.52);
+  border: 1px solid rgba(118, 100, 189, 0.25);
+}
+
+.gamepad-dpad__cross-h {
+  top: 50%;
+  left: 12%;
+  right: 12%;
+  height: 30%;
+  transform: translateY(-50%);
+}
+
+.gamepad-dpad__cross-v {
+  left: 50%;
+  top: 18%;
+  bottom: 10%;
+  width: 30%;
+  transform: translateX(-50%);
+}
+
+.gamepad-dpad__arrow {
+  position: absolute;
+  pointer-events: none;
+  font-size: 16px;
+  font-weight: 800;
+  color: rgba(217, 212, 242, 0.62);
+  transition: color 80ms ease, transform 80ms ease, text-shadow 80ms ease;
+}
+
+.gamepad-dpad__arrow--left {
+  left: 14%;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.gamepad-dpad__arrow--right {
+  right: 14%;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.gamepad-dpad__arrow--down {
+  left: 50%;
+  bottom: 11%;
+  transform: translateX(-50%);
+  font-size: 14px;
+}
+
+.gamepad-dpad[data-dir='left'] .gamepad-dpad__arrow--left,
+.gamepad-dpad[data-dir='right'] .gamepad-dpad__arrow--right,
+.gamepad-dpad[data-dir='down'] .gamepad-dpad__arrow--down {
+  color: #7bf1e8;
+  text-shadow: 0 0 10px rgba(123, 241, 232, 0.9);
+}
+
+.gamepad-dpad[data-dir='left'] .gamepad-dpad__arrow--left {
+  transform: translate(-2px, -50%) scale(1.16);
+}
+
+.gamepad-dpad[data-dir='right'] .gamepad-dpad__arrow--right {
+  transform: translate(2px, -50%) scale(1.16);
+}
+
+.gamepad-dpad[data-dir='down'] .gamepad-dpad__arrow--down {
+  transform: translate(-50%, 2px) scale(1.16);
+}
+
+.gamepad-dpad__thumb {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 34%;
+  height: 34%;
+  border-radius: 50%;
+  pointer-events: none;
+  background: radial-gradient(circle at 35% 32%, #7bf1e8 0%, #3a8c8a 58%, #1e3e4d 100%);
+  border: 2px solid rgba(255, 255, 255, 0.65);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+  opacity: 0.72;
+  transform: translate(calc(-50% + var(--dpad-x)), calc(-50% + var(--dpad-y)));
+  transition: opacity 90ms ease;
+}
+
+.gamepad-dpad.is-active .gamepad-dpad__thumb {
+  opacity: 1;
+}
+
+/* --- Right Action Cluster (SALTA / ABILITÀ / CAMBIA) --- */
+.gamepad-actions-grid {
+  position: relative;
+  width: clamp(166px, 42vh, 194px);
+  height: clamp(144px, 36vh, 168px);
+}
+
+#app-shell[data-layout='portrait-console'] .gamepad-actions-grid {
+  width: clamp(174px, 46vw, 206px);
+  height: clamp(154px, 40vw, 182px);
+}
+
+.gamepad-btn {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.28);
+  color: #ffffff;
+  font-family: inherit;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  line-height: 1.05;
+  text-align: center;
+  cursor: pointer;
+  touch-action: none;
+  -webkit-touch-callout: none;
+  box-shadow:
+    0 6px 16px rgba(0, 0, 0, 0.46),
+    inset 0 2px 6px rgba(255, 255, 255, 0.14);
+  transition: transform 65ms ease, box-shadow 85ms ease, border-color 110ms ease,
+    background 110ms ease;
+}
+
+.gamepad-btn__main {
+  font-size: 13px;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.65);
+}
+
+.gamepad-btn__sub {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  opacity: 0.86;
+  text-transform: uppercase;
+}
+
+.gamepad-btn.is-pressed {
+  transform: scale(0.92);
+}
+
+/* Primary Jump button: large 74-78px circle at bottom-right thumb rest */
+.gamepad-btn--jump {
+  right: 0;
+  bottom: 0;
+  width: clamp(72px, 18.5vh, 80px);
+  height: clamp(72px, 18.5vh, 80px);
+  background: radial-gradient(
+    circle at 36% 28%,
+    rgba(95, 212, 201, 0.88) 0%,
+    rgba(40, 128, 124, 0.88) 65%,
+    rgba(22, 69, 77, 0.92) 100%
+  );
+  border-color: rgba(154, 248, 240, 0.85);
+}
+
+#app-shell[data-layout='portrait-console'] .gamepad-btn--jump {
+  width: 78px;
+  height: 78px;
+}
+
+.gamepad-btn--jump .gamepad-btn__main {
+  font-size: 14px;
+}
+
+.gamepad-btn--jump.is-pressed {
+  box-shadow:
+    0 2px 10px rgba(0, 0, 0, 0.55),
+    0 0 20px rgba(123, 241, 232, 0.72);
+}
+
+/* Ability button: 60-66px circle diagonally left of SALTA */
+.gamepad-btn--ability {
+  left: 6px;
+  bottom: 24px;
+  width: clamp(60px, 15.5vh, 66px);
+  height: clamp(60px, 15.5vh, 66px);
+  background: radial-gradient(
+    circle at 35% 30%,
+    color-mix(in srgb, var(--ability-accent) 42%, #2c244f) 0%,
+    rgba(26, 20, 50, 0.9) 80%
+  );
+  border-color: var(--ability-accent);
+}
+
+#app-shell[data-layout='portrait-console'] .gamepad-btn--ability {
+  width: 66px;
+  height: 66px;
+}
+
+.gamepad-btn--ability .gamepad-btn__main {
+  font-size: 11px;
+}
+
+.gamepad-btn--ability.is-pressed {
+  box-shadow:
+    0 2px 10px rgba(0, 0, 0, 0.55),
+    0 0 18px var(--ability-accent);
+}
+
+/* Camera Flash active glow on ABILITÀ */
+.gamepad-btn--ability.is-flash {
+  background: radial-gradient(
+    circle at 38% 30%,
+    rgba(255, 247, 194, 0.96) 0%,
+    rgba(255, 209, 102, 0.92) 60%,
+    rgba(181, 122, 24, 0.95) 100%
+  );
+  border-color: #fff8d6;
+  color: #1d142e;
+  box-shadow:
+    0 4px 18px rgba(255, 230, 128, 0.65),
+    0 0 22px rgba(255, 243, 176, 0.55);
+  animation: flashPulse 0.75s ease-in-out infinite alternate;
+}
+
+.gamepad-btn--ability.is-flash .gamepad-btn__main {
+  font-size: 12px;
+  color: #1c132d;
+  text-shadow: none;
+}
+
+.gamepad-btn--ability.is-flash .gamepad-btn__sub {
+  color: #3a244f;
+  opacity: 0.95;
+}
+
+@keyframes flashPulse {
+  from {
+    box-shadow: 0 4px 14px rgba(255, 230, 128, 0.45), 0 0 12px rgba(255, 243, 176, 0.45);
+  }
+  to {
+    box-shadow: 0 4px 22px rgba(255, 230, 128, 0.85), 0 0 26px rgba(255, 243, 176, 0.85);
+  }
+}
+
+/* Swap character button: 56-60px circle above SALTA */
+.gamepad-btn--swap {
+  right: 12px;
+  top: 0;
+  width: clamp(56px, 14vh, 60px);
+  height: clamp(56px, 14vh, 60px);
+  background: radial-gradient(
+    circle at 35% 30%,
+    color-mix(in srgb, var(--swap-accent) 34%, #2b224d) 0%,
+    rgba(24, 19, 46, 0.88) 82%
+  );
+  border-color: var(--swap-accent);
+}
+
+#app-shell[data-layout='portrait-console'] .gamepad-btn--swap {
+  width: 60px;
+  height: 60px;
+}
+
+.gamepad-btn--swap .gamepad-btn__main {
+  font-size: 10px;
+}
+
+.gamepad-btn--swap.is-pressed {
+  box-shadow:
+    0 2px 10px rgba(0, 0, 0, 0.55),
+    0 0 16px var(--swap-accent);
+}
+
+/* ==========================================================================
+   iOS Safari Non-Standalone Install Hint Banner (Discrete & Dismissible)
+   ========================================================================== */
+
+.ios-pwa-banner {
+  position: absolute;
+  left: 50%;
+  bottom: max(10px, var(--sab));
+  transform: translateX(-50%);
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(92vw, 430px);
+  padding: 8px 10px 8px 14px;
+  border-radius: 999px;
+  background: rgba(19, 17, 36, 0.92);
+  border: 1px solid rgba(255, 209, 102, 0.58);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.52);
+  color: #f3effe;
+  font-size: 11.5px;
+  line-height: 1.3;
+  pointer-events: auto;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+/* In landscape touch mode, keep banner compact at bottom-center between left/right controls */
+#app-shell[data-layout='landscape-touch'] .ios-pwa-banner {
+  max-width: min(46vw, 330px);
+  bottom: max(8px, var(--sab));
+  padding: 6px 8px 6px 12px;
+  font-size: 10.5px;
+}
+
+.ios-pwa-banner__text {
+  flex: 1;
+}
+
+.ios-pwa-banner__close {
+  flex: 0 0 auto;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(59, 49, 102, 0.82);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}

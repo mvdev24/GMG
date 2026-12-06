@@ -89,6 +89,9 @@ export type GameEvents = {
   'level:pause-state': { paused: boolean };
   'level:exit-to-map': undefined;
   'audio:mute-changed': { muted: boolean };
+  'scene:active': { scene: string };
+  'gamepad:toggle': undefined;
+  'gamepad:visibility': { visible: boolean };
 };
 
 type Listener<T> = (payload: T) => void;

@@ -1,18 +1,26 @@
 {
   "name": "Our Journey – Two Players, One Story",
   "short_name": "Our Journey",
-  "description": "Un platform 2D in pixel art 16-bit ispirato alla nostra storia e ai nostri viaggi insieme.",
+  "description": "Un platform 2D HD ispirato alla nostra storia e ai nostri viaggi insieme.",
   "start_url": "./",
+  "scope": "./",
   "display": "standalone",
-  "orientation": "landscape",
+  "orientation": "any",
   "background_color": "#0b0917",
   "theme_color": "#131124",
   "lang": "it",
   "icons": [
     {
-      "src": "assets/objects/journey_star.png",
-      "sizes": "96x24",
-      "type": "image/png"
+      "src": "assets/ui/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "assets/ui/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
     }
   ]
 }

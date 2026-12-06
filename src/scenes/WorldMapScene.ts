@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { GAME_HEIGHT, GAME_WIDTH, SCENES, setupHdCamera, uiTextStyle } from '@/core/Constants';
 import { isDebugUnlockAll, isDevMode, setDebugUnlockAll } from '@/core/DebugTools';
+import { EventBus } from '@/core/EventBus';
 import { getNewlyUnlockedAbilitiesForWorld } from '@/data/abilities';
 import type { WorldDefinition, WorldLevelSummary } from '@/data/types';
 import { WORLDS } from '@/data/worlds';
@@ -36,6 +37,7 @@ export class WorldMapScene extends Phaser.Scene {
 
   create(): void {
     setupHdCamera(this);
+    EventBus.emit('scene:active', { scene: SCENES.WORLD_MAP });
     const save = saveSystem.loadSave();
     this.unlockedIds = save.unlockedWorldIds;
     this.selectedWorldIndex = 0;
