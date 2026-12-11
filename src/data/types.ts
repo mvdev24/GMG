@@ -252,7 +252,7 @@ export interface DialogueLine {
   emotion?: DialogueEmotion;
 }
 
-export type BossKind = 'lockdown_buffer' | 'tuscan_sentinel';
+export type BossKind = 'lockdown_buffer' | 'tuscan_sentinel' | 'renovation_foreman';
 
 export interface BossData {
   id: string;

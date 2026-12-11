@@ -154,6 +154,40 @@ export const BOSS_VARIANTS: Record<BossKind, BossVariantConfig> = {
       highArcVolley: true,
     },
   },
+  renovation_foreman: {
+    kind: 'renovation_foreman',
+    palette: {
+      auraColor: 0xff9f43,
+      barrierFill: 0xff9f43,
+      barrierStroke: 0x48c6ff,
+      introTint: 0xffe082,
+      chargeTint: 0xff6b2b,
+      chargeFlashAltTint: 0x48c6ff,
+      chargeLabelColor: '#ff9f43',
+      defeatBanner: 'CANTIERE DOMATO!',
+    },
+    shields: {
+      matteoLabel: 'Muro di Mattoni: usa Matteo [E]',
+      matteoDialogue:
+        'Ha alzato un muro di mattoni blindato! Avvicinati con Matteo e spaccalo col Martello da Cantiere [E]!',
+      matteoBrokenText: 'MATTONI FRANTUMATI!',
+      gloriaLabel: 'Progetto Impazzito: usa Gloria [E]',
+      gloriaDialogue:
+        'Ha bloccato il cantiere col suo scudo blueprint! Usa Gloria [TAB -> E] per craccarlo e piazzare un Blocco Progetto!',
+      gloriaBrokenText: 'PROGETTO SISTEMATO!',
+    },
+    attack: {
+      patrolSpeeds: [1.1, 1.4, 1.7],
+      chargeSpeeds: [330, 380, 430],
+      arcVx: 255,
+      arcVy: -410,
+      phase3SpreadVx: [200, 325],
+      phase3SpreadVy: [-440, -360],
+      linearVx: 315,
+      linearPhase3Vx: 355,
+      highArcVolley: true,
+    },
+  },
 };
 
 export function getBossVariantConfig(kind: BossKind): BossVariantConfig {

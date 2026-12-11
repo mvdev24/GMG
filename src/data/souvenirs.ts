@@ -6,6 +6,7 @@ import { WORLD2_LEVEL2 } from '@/data/levels/world2_level2';
 import { WORLD2_LEVEL3 } from '@/data/levels/world2_level3';
 import { WORLD3_LEVEL1 } from '@/data/levels/world3_level1';
 import { WORLD3_LEVEL2 } from '@/data/levels/world3_level2';
+import { WORLD3_LEVEL3 } from '@/data/levels/world3_level3';
 import type { GameSaveData, LevelDefinition } from '@/data/types';
 import { getWorldById, WORLDS } from '@/data/worlds';
 import {
@@ -107,6 +108,7 @@ export const REGISTERED_LEVELS: readonly LevelDefinition[] = [
   WORLD2_LEVEL3,
   WORLD3_LEVEL1,
   WORLD3_LEVEL2,
+  WORLD3_LEVEL3,
 ];
 
 export const REGISTERED_LEVELS_BY_ID: Readonly<Record<string, LevelDefinition>> =
@@ -288,6 +290,27 @@ const SOUVENIR_BADGE_OVERRIDES: Readonly<Record<string, SouvenirBadgeMeta>> = {
     portraitFrame: 1, // Matteo happy
     accentColor: '#7bf1e8',
     accentHex: 0x7bf1e8,
+  },
+  souvenir_final_inspection: {
+    symbol: '⚒',
+    tag: 'SOPRALLUOGO',
+    portraitFrame: 4, // Matteo determined
+    accentColor: '#ff9f43',
+    accentHex: 0xff9f43,
+  },
+  souvenir_home_blueprint: {
+    symbol: '◈',
+    tag: 'PROGETTO FINITO',
+    portraitFrame: 10, // Gloria determined
+    accentColor: '#48c6ff',
+    accentHex: 0x48c6ff,
+  },
+  souvenir_home_sweet_home: {
+    symbol: '♥',
+    tag: 'CASA DOLCE CASA',
+    portraitFrame: 7, // Gloria happy
+    accentColor: '#ffd166',
+    accentHex: 0xffd166,
   },
 };
 

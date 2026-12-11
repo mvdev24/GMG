@@ -40,6 +40,7 @@ import { WORLD2_LEVEL2 } from '@/data/levels/world2_level2';
 import { WORLD2_LEVEL3 } from '@/data/levels/world2_level3';
 import { WORLD3_LEVEL1 } from '@/data/levels/world3_level1';
 import { WORLD3_LEVEL2 } from '@/data/levels/world3_level2';
+import { WORLD3_LEVEL3 } from '@/data/levels/world3_level3';
 import {
   buildAlbumProgress,
   extractSouvenirCatalog,
@@ -54,6 +55,7 @@ import {
   applyBossAbilityHit,
   applyBossStompHit,
   awakenBossFsm,
+  BOSS_VARIANTS,
   computeBossPhase,
   createBossFsm,
   getBossVariantConfig,
@@ -912,7 +914,7 @@ describe('Task 4.2a — World 2 (Tuscany) Multi-Tileset & Levels 2-1, 2-2 Integr
     expect(resolveDebugLevelId(WORLDS, '?level=world2_level2', true)).toBe('world2_level2');
     expect(resolveDebugLevelId(WORLDS, '?level=world2_level3', true)).toBe('world2_level3');
     expect(resolveDebugLevelId(WORLDS, '?level=world3_level1', true)).toBe('world3_level1');
-    expect(resolveDebugLevelId(WORLDS, '?level=world3_level3', true)).toBeNull();
+    expect(resolveDebugLevelId(WORLDS, '?level=world3_level3', true)).toBe('world3_level3');
     expect(resolveDebugLevelId(WORLDS, '?level=world4_level1', true)).toBeNull();
     expect(resolveDebugLevelId(WORLDS, '?level=2-1', false)).toBeNull();
 
@@ -2325,20 +2327,20 @@ describe('Mobile / iPhone Safari Fullscreen, Portrait/Landscape Layout & Touch G
 });
 
 describe('Task 3.A — Memory Album & Souvenir Catalog', () => {
-  it('extracts 24 unique souvenirs across registered levels 1-1..3-2 without duplicates', () => {
-    expect(REGISTERED_LEVELS).toHaveLength(8);
-    expect(SOUVENIR_CATALOG).toHaveLength(24);
-    expect(extractSouvenirCatalog(REGISTERED_LEVELS)).toHaveLength(24);
+  it('extracts 27 unique souvenirs across registered levels 1-1..3-3 without duplicates', () => {
+    expect(REGISTERED_LEVELS).toHaveLength(9);
+    expect(SOUVENIR_CATALOG).toHaveLength(27);
+    expect(extractSouvenirCatalog(REGISTERED_LEVELS)).toHaveLength(27);
 
     const uniqueIds = new Set(SOUVENIR_CATALOG.map((s) => s.id));
-    expect(uniqueIds.size).toBe(24);
+    expect(uniqueIds.size).toBe(27);
 
     const world1Souvenirs = getSouvenirsForWorld(1);
     const world2Souvenirs = getSouvenirsForWorld(2);
     const world3Souvenirs = getSouvenirsForWorld(3);
     expect(world1Souvenirs).toHaveLength(9);
     expect(world2Souvenirs).toHaveLength(9);
-    expect(world3Souvenirs).toHaveLength(6);
+    expect(world3Souvenirs).toHaveLength(9);
     expect(getSouvenirsForWorld(4)).toHaveLength(0);
 
     for (const entry of SOUVENIR_CATALOG) {
@@ -2358,13 +2360,13 @@ describe('Task 3.A — Memory Album & Souvenir Catalog', () => {
 
     // Fresh save: 0 unlocked, all 8 worlds represented
     const initial = buildAlbumProgress(saveSys.loadSave());
-    expect(initial.totalSouvenirs).toBe(24);
+    expect(initial.totalSouvenirs).toBe(27);
     expect(initial.unlockedSouvenirs).toBe(0);
     expect(initial.totalStars).toBe(0);
-    expect(initial.totalPossibleStars).toBe(8);
+    expect(initial.totalPossibleStars).toBe(9);
     expect(initial.totalCoins).toBe(0);
     expect(initial.earnedMedals).toBe(0);
-    expect(initial.totalMedals).toBe(24);
+    expect(initial.totalMedals).toBe(27);
     expect(initial.completionPercent).toBe(0);
     expect(initial.worlds).toHaveLength(8);
     expect(initial.worlds[0].implemented).toBe(true);
@@ -2418,8 +2420,8 @@ describe('Task 3.A — Memory Album & Souvenir Catalog', () => {
     expect(progress.totalStars).toBe(4);
     expect(progress.totalCoins).toBe(l11Totals.totalCoins + 10 + 5 + 12);
     expect(progress.unlockedSouvenirs).toBe(6);
-    expect(progress.totalSouvenirs).toBe(24);
-    expect(progress.completionPercent).toBe(25);
+    expect(progress.totalSouvenirs).toBe(27);
+    expect(progress.completionPercent).toBe(22);
 
     // World 1 medals: 1-1 earned 3/3, 1-2 earned 1/3 (completed), 1-3 earned 1/3 (completed) => 5/9
     const w1 = progress.worlds[0];
@@ -2656,7 +2658,7 @@ describe('Task 4.3a — World 3 (Building Our World): Abilities, Assets, Audio &
     ]);
     expect(world3?.levels[0].implemented).toBe(true);
     expect(world3?.levels[1].implemented).toBe(true);
-    expect(world3?.levels[2].implemented).toBe(false);
+    expect(world3?.levels[2].implemented).toBe(true);
     expect(getNextLevelInWorld('world3_level1')?.id).toBe('world3_level2');
     expect(getNextLevelInWorld('world3_level2')?.id).toBe('world3_level3');
 
@@ -2733,12 +2735,220 @@ describe('Task 4.3a — World 3 (Building Our World): Abilities, Assets, Audio &
     });
     expect(sys.loadSave().unlockedWorldIds).not.toContain(4);
 
-    // Souvenir catalog automatically includes all 24 unique souvenirs (6 from World 3)
-    expect(SOUVENIR_CATALOG).toHaveLength(24);
-    expect(getSouvenirsForWorld(3)).toHaveLength(6);
+    // Souvenir catalog automatically includes all 27 unique souvenirs (9 from World 3)
+    expect(SOUVENIR_CATALOG).toHaveLength(27);
+    expect(getSouvenirsForWorld(3)).toHaveLength(9);
     const album = buildAlbumProgress(sys.loadSave());
-    expect(album.totalSouvenirs).toBe(24);
+    expect(album.totalSouvenirs).toBe(27);
     expect(album.worlds[2].unlockedSouvenirsCount).toBe(6);
-    expect(album.worlds[2].totalSouvenirsCount).toBe(6);
+    expect(album.worlds[2].totalSouvenirsCount).toBe(9);
+  });
+});
+
+describe('Task 4.3b — World 3 Completion (Level 3-3 Home Sweet Boss, Renovation Foreman Boss & World 4 Unlock)', () => {
+  it('validates 32x32 integrity, World 3 abilities showcase, 27 unique souvenirs, and boss arena for Level 3-3', () => {
+    expect(WORLD3_LEVEL3.id).toBe('world3_level3');
+    expect(WORLD3_LEVEL3.code).toBe('3-3');
+    expect(WORLD3_LEVEL3.name).toBe('Home Sweet Boss');
+    expect(WORLD3_LEVEL3.enemyTheme).toBe('construction_site');
+    expect(levelSceneSource).toContain('world3_level3: WORLD3_LEVEL3');
+    assertWorldLevelIntegrity(WORLD3_LEVEL3, 3);
+
+    // Combines all World 3 & prior abilities/mechanics: breakableBlocks, springs, crumbling, P-Switches, ? power-ups
+    expect((WORLD3_LEVEL3.breakableBlocks ?? []).length).toBeGreaterThanOrEqual(3);
+    expect((WORLD3_LEVEL3.springPads ?? []).length).toBeGreaterThanOrEqual(2);
+    expect((WORLD3_LEVEL3.crumblingPlatforms ?? []).length).toBeGreaterThanOrEqual(2);
+    expect((WORLD3_LEVEL3.timedSwitches ?? []).length).toBeGreaterThanOrEqual(2);
+    expect(WORLD3_LEVEL3.secretZones.length).toBeGreaterThanOrEqual(2);
+    expect(WORLD3_LEVEL3.checkpoints.length).toBeGreaterThanOrEqual(2);
+
+    const rewards = new Set((WORLD3_LEVEL3.interactiveBlocks ?? []).map((b) => b.reward));
+    expect(rewards.has('shield')).toBe(true);
+    expect(rewards.has('camera_flash')).toBe(true);
+    expect(rewards.has('star_sprint')).toBe(true);
+    expect(rewards.has('heart')).toBe(true);
+
+    // Tile alignment for breakableBlocks, springPads, crumblingPlatforms, timedSwitches, and enemy patrol bounds
+    for (const b of WORLD3_LEVEL3.breakableBlocks ?? []) {
+      expect(b.x % TILE_SIZE).toBe(0);
+      expect(b.y % TILE_SIZE).toBe(0);
+      expect(b.width % TILE_SIZE).toBe(0);
+      expect(b.height % TILE_SIZE).toBe(0);
+    }
+    for (const sp of WORLD3_LEVEL3.springPads ?? []) {
+      expect(sp.x % TILE_SIZE).toBe(0);
+      expect(sp.y % TILE_SIZE).toBe(0);
+    }
+    for (const cp of WORLD3_LEVEL3.crumblingPlatforms ?? []) {
+      expect(cp.x % TILE_SIZE).toBe(0);
+      expect(cp.y % TILE_SIZE).toBe(0);
+      expect(cp.width % TILE_SIZE).toBe(0);
+      expect(cp.height % TILE_SIZE).toBe(0);
+    }
+    for (const sw of WORLD3_LEVEL3.timedSwitches ?? []) {
+      expect(sw.x % TILE_SIZE).toBe(0);
+      expect(sw.y % TILE_SIZE).toBe(0);
+      for (const p of sw.platforms ?? []) {
+        expect(p.x % TILE_SIZE).toBe(0);
+        expect(p.y % TILE_SIZE).toBe(0);
+        expect(p.width % TILE_SIZE).toBe(0);
+        expect(p.height % TILE_SIZE).toBe(0);
+      }
+    }
+    for (const e of WORLD3_LEVEL3.enemies) {
+      expect(e.patrolMinX).toBeLessThanOrEqual(e.patrolMaxX);
+      expect(e.x).toBeGreaterThanOrEqual(e.patrolMinX);
+      expect(e.x).toBeLessThanOrEqual(e.patrolMaxX);
+    }
+
+    // Boss arena & Journey Star strictly behind Boss Barrier
+    expect(WORLD3_LEVEL3.boss).toBeDefined();
+    const boss = WORLD3_LEVEL3.boss!;
+    expect(boss.kind).toBe('renovation_foreman');
+    expect(boss.maxHp).toBeGreaterThanOrEqual(6);
+    expect(boss.triggerX).toBeGreaterThan(boss.arenaMinX);
+    expect(boss.x).toBeGreaterThan(boss.triggerX);
+    expect(boss.x).toBeLessThan(boss.arenaMaxX);
+    expect(boss.barrierX).toBeGreaterThan(boss.arenaMaxX);
+    expect(WORLD3_LEVEL3.journeyStar.x).toBeGreaterThan(boss.barrierX);
+    expect(boss.introDialogue.some((l) => l.text.includes('[TODO_PERSONALIZE]'))).toBe(true);
+    expect(boss.defeatDialogue.some((l) => l.text.includes('[TODO_PERSONALIZE]'))).toBe(true);
+
+    // 27 total unique souvenirs in the Memory Album (9 per World 1..3)
+    expect(SOUVENIR_CATALOG).toHaveLength(27);
+    expect(new Set(SOUVENIR_CATALOG.map((s) => s.id)).size).toBe(27);
+    expect(getSouvenirsForWorld(3)).toHaveLength(9);
+  });
+
+  it('configures the World 3 renovation_foreman boss variant and drives full 3-phase FSM cleanly', () => {
+    expect(Object.keys(BOSS_VARIANTS)).toEqual(
+      expect.arrayContaining(['lockdown_buffer', 'tuscan_sentinel', 'renovation_foreman']),
+    );
+
+    const foreman = getBossVariantConfig('renovation_foreman');
+    const sentinel = getBossVariantConfig('tuscan_sentinel');
+    expect(foreman.kind).toBe('renovation_foreman');
+    expect(foreman.palette.defeatBanner).toBe('CANTIERE DOMATO!');
+    expect(foreman.shields.matteoLabel).toContain('Matteo');
+    expect(foreman.shields.gloriaLabel).toContain('Gloria');
+    expect(foreman.shields.matteoDialogue).toContain('Martello');
+    expect(foreman.shields.gloriaDialogue).toContain('Blocco Progetto');
+    expect(foreman.attack.highArcVolley).toBe(true);
+    expect(foreman.attack.chargeSpeeds[2]).toBeGreaterThan(sentinel.attack.chargeSpeeds[2]);
+
+    // Walk FSM through intro -> phase 1 stomp -> phase 2 Matteo shield -> phase 3 Gloria shield -> defeat
+    let fsm = createBossFsm(6);
+    fsm = awakenBossFsm(fsm, 0);
+    fsm = stepBossFsm(fsm, 1500).fsm;
+    expect(fsm.state).toBe('patrol_cast');
+    expect(fsm.phase).toBe(1);
+
+    // 2 stomps drop HP 6 -> 4 -> enters phase 2 with Matteo's shield ('glitch_wall')
+    fsm = applyBossStompHit(fsm, 2000, true).fsm;
+    fsm = stepBossFsm(fsm, 2600).fsm;
+    fsm = applyBossStompHit(fsm, 3000, true).fsm;
+    const p2 = stepBossFsm(fsm, 3600);
+    fsm = p2.fsm;
+    expect(p2.action).toBe('shield_phase_started');
+    expect(fsm.phase).toBe(2);
+    expect(fsm.shieldKind).toBe('glitch_wall');
+
+    // Matteo breaks shield in 1 hit -> vulnerable
+    const matteoBreak = applyBossAbilityHit(fsm, 'matteo', 4000);
+    expect(matteoBreak.idealMatch).toBe(true);
+    expect(matteoBreak.shieldBroken).toBe(true);
+    fsm = matteoBreak.fsm;
+    expect(fsm.state).toBe('vulnerable');
+
+    // 2 more stomps drop HP 4 -> 2 -> enters phase 3 with Gloria's shield ('signal_lock')
+    fsm = applyBossStompHit(fsm, 4200, true).fsm;
+    fsm = stepBossFsm(fsm, 4800).fsm;
+    fsm = applyBossStompHit(fsm, 5200, true).fsm;
+    const p3 = stepBossFsm(fsm, 5800);
+    fsm = p3.fsm;
+    expect(p3.action).toBe('shield_phase_started');
+    expect(fsm.phase).toBe(3);
+    expect(fsm.shieldKind).toBe('signal_lock');
+
+    // Gloria breaks shield in 1 hit -> vulnerable -> final 2 stomps defeat boss
+    const gloriaBreak = applyBossAbilityHit(fsm, 'gloria', 6200);
+    expect(gloriaBreak.idealMatch).toBe(true);
+    expect(gloriaBreak.shieldBroken).toBe(true);
+    fsm = gloriaBreak.fsm;
+
+    fsm = applyBossStompHit(fsm, 6400, true).fsm;
+    fsm = stepBossFsm(fsm, 7000).fsm;
+    const finalHit = applyBossStompHit(fsm, 7400, true);
+    expect(finalHit.outcome).toBe('defeated');
+    expect(finalHit.fsm.state).toBe('defeated');
+    expect(finalHit.fsm.hp).toBe(0);
+  });
+
+  it('completes World 3 progression 3-1 -> 3-2 -> 3-3 and unlocks World 4 (Europe Adventures)', () => {
+    const world3 = getWorldById(3);
+    const world4 = getWorldById(4);
+    expect(world3?.levels.every((l) => l.implemented)).toBe(true);
+    expect(world4?.name).toBe('Europe Adventures');
+    expect(getNextLevelInWorld('world3_level2')?.id).toBe('world3_level3');
+    expect(getNextLevelInWorld('world3_level3')).toBeUndefined();
+
+    const sys = new SaveSystem(new MemoryStorage());
+    // Unlock World 3 via 2-3
+    sys.saveLevelCompletion({
+      levelId: 'world2_level3',
+      worldId: 2,
+      coins: 24,
+      souvenirs: ['souvenir_tuscan_farewell'],
+      timeSeconds: 185,
+    });
+    expect(sys.isLevelUnlocked('world3_level1')).toBe(true);
+    expect(sys.isLevelUnlocked('world3_level2')).toBe(false);
+    expect(sys.isLevelUnlocked('world3_level3')).toBe(false);
+
+    // 3-1 -> unlocks 3-2
+    sys.saveLevelCompletion({
+      levelId: 'world3_level1',
+      worldId: 3,
+      coins: 22,
+      souvenirs: ['souvenir_house_keys', 'souvenir_first_blueprint', 'souvenir_paint_samples'],
+      timeSeconds: 160,
+    });
+    expect(sys.isLevelUnlocked('world3_level2')).toBe(true);
+    expect(sys.isLevelUnlocked('world3_level3')).toBe(false);
+    expect(sys.loadSave().unlockedWorldIds).not.toContain(4);
+
+    // 3-2 -> unlocks 3-3 (World 4 still locked)
+    sys.saveLevelCompletion({
+      levelId: 'world3_level2',
+      worldId: 3,
+      coins: 25,
+      souvenirs: ['souvenir_moving_boxes', 'souvenir_first_dinner_floor', 'souvenir_new_home_view'],
+      timeSeconds: 170,
+    });
+    expect(sys.isLevelUnlocked('world3_level3')).toBe(true);
+    expect(sys.getFurthestUnlockedLevelId(3)).toBe('world3_level3');
+    expect(sys.getGlobalFurthestUnlockedLevelId()).toBe('world3_level3');
+    expect(sys.loadSave().unlockedWorldIds).not.toContain(4);
+
+    // 3-3 -> unlocks World 4 ("Europe Adventures") and completes all 9 World 3 souvenirs
+    sys.saveLevelCompletion({
+      levelId: 'world3_level3',
+      worldId: 3,
+      coins: 24,
+      souvenirs: [
+        'souvenir_final_inspection',
+        'souvenir_home_blueprint',
+        'souvenir_home_sweet_home',
+      ],
+      timeSeconds: 195,
+    });
+    const finalSave = sys.loadSave();
+    expect(finalSave.unlockedWorldIds).toContain(4);
+    expect(finalSave.levels.world3_level3.completed).toBe(true);
+
+    const album = buildAlbumProgress(finalSave);
+    expect(album.worlds[2].unlockedSouvenirsCount).toBe(9);
+    expect(album.worlds[2].totalSouvenirsCount).toBe(9);
+    expect(album.worlds[3].worldUnlocked).toBe(true);
   });
 });

@@ -202,6 +202,131 @@ function drawTuscanSentinelTexture(ctx: CanvasRenderingContext2D): void {
   ctx.fillRect(80, 106, 8, 4);
 }
 
+function drawRenovationForemanTexture(ctx: CanvasRenderingContext2D): void {
+  // Warm construction amber + blueprint cyan outer aura
+  const aura = ctx.createRadialGradient(64, 66, 12, 64, 66, 60);
+  aura.addColorStop(0, 'rgba(255, 179, 71, 0.44)');
+  aura.addColorStop(0.65, 'rgba(72, 198, 255, 0.2)');
+  aura.addColorStop(1, 'rgba(20, 34, 52, 0)');
+  ctx.fillStyle = aura;
+  ctx.fillRect(0, 0, 128, 128);
+
+  // Yellow safety hard-hat dome on top
+  ctx.fillStyle = '#f6b93b';
+  ctx.strokeStyle = '#3d2608';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.arc(64, 34, 32, Math.PI, 0, false);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Hard-hat center rib & brim
+  ctx.fillStyle = '#ffd166';
+  ctx.beginPath();
+  ctx.roundRect(58, 4, 12, 24, 4);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = '#e58e26';
+  ctx.beginPath();
+  ctx.roundRect(22, 28, 84, 9, 4);
+  ctx.fill();
+  ctx.stroke();
+
+  // Bright cyan-white foreman headlamp on hard-hat
+  ctx.fillStyle = '#1b3554';
+  ctx.beginPath();
+  ctx.roundRect(54, 15, 20, 13, 4);
+  ctx.fill();
+  ctx.fillStyle = '#7bf1ff';
+  ctx.beginPath();
+  ctx.arc(64, 21.5, 4.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Armored steel-grey & safety-orange chassis
+  ctx.fillStyle = '#4b5b6e';
+  ctx.strokeStyle = '#1e2733';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.roundRect(20, 36, 88, 68, 16);
+  ctx.fill();
+  ctx.stroke();
+
+  // Safety-orange & caution-striped crane/bumper shoulders
+  ctx.fillStyle = '#ff7f32';
+  ctx.beginPath();
+  ctx.roundRect(12, 44, 16, 40, 5);
+  ctx.roundRect(100, 44, 16, 40, 5);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = '#222831';
+  ctx.fillRect(14, 52, 12, 5);
+  ctx.fillRect(14, 66, 12, 5);
+  ctx.fillRect(102, 52, 12, 5);
+  ctx.fillRect(102, 66, 12, 5);
+
+  // Blueprint-blue tactical visor screen
+  ctx.fillStyle = '#102840';
+  ctx.beginPath();
+  ctx.roundRect(30, 44, 68, 48, 12);
+  ctx.fill();
+  ctx.strokeStyle = '#48c6ff';
+  ctx.lineWidth = 2.5;
+  ctx.stroke();
+
+  // Subtle blueprint grid lines inside visor
+  ctx.strokeStyle = 'rgba(72, 198, 255, 0.22)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(46, 46);
+  ctx.lineTo(46, 90);
+  ctx.moveTo(64, 46);
+  ctx.lineTo(64, 90);
+  ctx.moveTo(82, 46);
+  ctx.lineTo(82, 90);
+  ctx.moveTo(32, 68);
+  ctx.lineTo(96, 68);
+  ctx.stroke();
+
+  // Fierce glowing safety-amber eyes with bright highlights
+  ctx.fillStyle = '#ff9f43';
+  ctx.fillRect(40, 56, 16, 10);
+  ctx.fillRect(72, 56, 16, 10);
+  ctx.fillStyle = '#fff9db';
+  ctx.fillRect(46, 58, 5, 5);
+  ctx.fillRect(78, 58, 5, 5);
+
+  // Sawtooth crane-grill mouth glowing blueprint cyan
+  ctx.strokeStyle = '#7bf1ff';
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.moveTo(42, 78);
+  ctx.lineTo(50, 74);
+  ctx.lineTo(58, 80);
+  ctx.lineTo(64, 74);
+  ctx.lineTo(70, 80);
+  ctx.lineTo(78, 74);
+  ctx.lineTo(86, 78);
+  ctx.stroke();
+
+  // Bottom caution bar & orange/cyan hover thrusters
+  ctx.fillStyle = '#f6b93b';
+  ctx.fillRect(34, 96, 60, 6);
+  ctx.fillStyle = '#222831';
+  for (let sx = 38; sx < 90; sx += 12) {
+    ctx.fillRect(sx, 96, 5, 6);
+  }
+
+  ctx.fillStyle = '#ff9f43';
+  ctx.fillRect(36, 104, 16, 8);
+  ctx.fillRect(76, 104, 16, 8);
+  ctx.fillStyle = '#7bf1ff';
+  ctx.fillRect(40, 106, 8, 4);
+  ctx.fillRect(80, 106, 8, 4);
+}
+
 function ensureBossTexture(scene: Phaser.Scene, kind: BossKind): string {
   const key = `boss_${kind}`;
   if (scene.textures.exists(key)) return key;
@@ -212,6 +337,8 @@ function ensureBossTexture(scene: Phaser.Scene, kind: BossKind): string {
 
   if (kind === 'tuscan_sentinel') {
     drawTuscanSentinelTexture(ctx);
+  } else if (kind === 'renovation_foreman') {
+    drawRenovationForemanTexture(ctx);
   } else {
     drawLockdownBufferTexture(ctx);
   }

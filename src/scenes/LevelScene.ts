@@ -25,6 +25,7 @@ import { WORLD2_LEVEL2 } from '@/data/levels/world2_level2';
 import { WORLD2_LEVEL3 } from '@/data/levels/world2_level3';
 import { WORLD3_LEVEL1 } from '@/data/levels/world3_level1';
 import { WORLD3_LEVEL2 } from '@/data/levels/world3_level2';
+import { WORLD3_LEVEL3 } from '@/data/levels/world3_level3';
 import type {
   AbilityId,
   ActivePowerUpKind,
@@ -105,6 +106,7 @@ export const LEVELS_REGISTRY: Record<string, LevelDefinition> = {
   world2_level3: WORLD2_LEVEL3,
   world3_level1: WORLD3_LEVEL1,
   world3_level2: WORLD3_LEVEL2,
+  world3_level3: WORLD3_LEVEL3,
 };
 
 export function getWorldTilesetKey(worldId: number): string {

@@ -23,7 +23,7 @@
 - [x] Audio retro sintetizzato via Web Audio (`AudioSystem.ts`) con mute toggle
 - [x] Controlli touch su schermo per mobile/iPhone + tasto `PAD` di test su desktop
 - [x] **Inventario / Album dei Ricordi**: schermata dedicata (`MemoryAlbumScene.ts` + `src/data/souvenirs.ts`) accessibile da Mappa e Titolo per rileggere tutti i Souvenir sbloccati, consultare gli indizi di quelli mancanti e verificare le medaglie per livello
-- [ ] **Personalizzazione testi `[TODO_PERSONALIZE]`** dei Livelli 1-1..3-2 e Boss Mondi 1–2 con i ricordi reali della coppia
+- [ ] **Personalizzazione testi `[TODO_PERSONALIZE]`** dei Livelli 1-1..3-3 e Boss Mondi 1–3 con i ricordi reali della coppia
 - [ ] **Revisione giocabilità Mobile & UX iPhone Safari** *(TODO dopo test reale su GitHub Pages)*: verificare su iPhone reale ergonomia D-Pad / pulsanti touch, dimensioni/posizionamento in portrait e landscape, reattività salti e leggibilità HUD/dialoghi.
 
 ---
@@ -120,7 +120,12 @@
      - Aggiunti in `src/systems/AudioSystem.ts` la colonna sonora chiptune `world3` (ritmo allegro e operoso in Sol maggiore) e gli SFX `playBreakerSmash` e `playBlueprintBlock`.
   3. **Primi 2 livelli giocabili del Mondo 3**: creati `src/data/levels/world3_level1.ts` (**3-1: *Blueprints & Bricks***, focalizzato su `breakableBlocks` + Martello da Cantiere, impalcature, trampolini, piattaforme a crollo, P-Switch e 3 Souvenir `[TODO_PERSONALIZE]`) e `src/data/levels/world3_level2.ts` (**3-2: *Moving Day***, focalizzato su `blueprint_block` di Gloria + Doppio Salto, 2 P-Switch, blocchi `?` con Scudo Luce / Flash Fotocamera / Stella Sprint e 3 Souvenir `[TODO_PERSONALIZE]`). Aggiornati `src/data/worlds.ts` (`3-1` e `3-2` con `implemented: true`, `3-3: Home Sweet Boss` con `implemented: false`), `src/data/souvenirs.ts` (24 Souvenir unici nell'Album dei Ricordi), `LevelScene.ts` e progressione `3-1 → 3-2` in `SaveSystem.ts`.
   4. Aggiunti 4 nuovi test Vitest (60 totali) per `breaker_smash` e `blueprint_block` (sblocco al Mondo 3, migrazione retrocompatibile, posizionamento/sostituzione/lampeggio/scadenza, rottura blocchi fragili e stordimento nemici), asset/audio `world3`, integrità `32x32` di `3-1` e `3-2`, progressione `3-1 → 3-2` e catalogo Souvenir da `24` voci; verificati con `npm test` e `npm run build` (0 errori TypeScript).
-- **PROSSIMO TASK**: **Task 4.3b (Completamento Mondo 3: Livello 3-3 *Home Sweet Boss* & Boss Cantiere)** oppure **Task 3.B (Tiled Tilemaps)** + personalizzazione `[TODO_PERSONALIZE]`.
+- **Task 4.3b — Completamento Mondo 3 (*Building Our World*): Livello 3-3 (*Home Sweet Boss*) & Boss Cantiere (completato)**:
+  1. Creato `src/data/levels/world3_level3.ts` (`worldId: 3`, `world3_tiles`, `enemyTheme: 'construction_site'`, parallasse e audio `world3`): salita finale sulla casa quasi pronta con impalcature, scatoloni mobili, muri di mattoni fragili (`breakableBlocks`), 2 trampolini, 2 piattaforme a crollo, 2 P-Switch, blocchi `?` (inclusi Scudo Luce, Flash Fotocamera e Stella Sprint), 2 checkpoint, 2 zone segrete, 3 Souvenir `[TODO_PERSONALIZE]`, arena Boss e Journey Star dietro la barriera sbloccata alla vittoria.
+  2. Esteso in modo data-driven il framework Boss (`src/data/types.ts`, `src/entities/BossFsm.ts`, `src/entities/Boss.ts`, zero duplicazioni) con la variante `renovation_foreman` (**Il Capocantiere del Caos**): sprite HD procedurale 128×128 coerente col cantiere (caschetto giallo, faro ciano, chassis acciaio/arancio e visore blueprint), 3 fasi con cariche rapide, proiettili ad arco alto e scudi tematici pensati per combinare Martello da Cantiere + Doppio Salto di Matteo e Blocco Progetto + Mappa Tattica di Gloria, con dialoghi `[TODO_PERSONALIZE]`.
+  3. Registrato `world3_level3` in `LevelScene.ts`, `src/data/souvenirs.ts` (**27 Souvenir totali unici** nell'Album dei Ricordi), `src/data/worlds.ts` (`implemented: true`) e aggiornato `TitleScene.ts`: la progressione `3-1 → 3-2 → 3-3` è completa e la vittoria su `3-3` sblocca il **Mondo 4 (*Europe Adventures*)** sulla Mappa dei Mondi (`SaveSystem.ts`, `WorldMapScene.ts`, `VictoryCutsceneScene.ts`).
+  4. Aggiunti 3 nuovi test Vitest (63 totali) in `src/__tests__/game.test.ts` per integrità `32x32` di `3-3`, abilità del Mondo 3, 27 Souvenir senza duplicati, variante Boss `renovation_foreman` (FSM a 3 fasi) e progressione `3-1 → 3-2 → 3-3 → sblocco Mondo 4`; verificati con `npm test` e `npm run build` (0 errori TypeScript).
+- **PROSSIMO TASK**: **Task 4.4 (Mondo 4: *Europe Adventures*)** oppure **Task 3.B (Tiled Tilemaps)** + personalizzazione `[TODO_PERSONALIZE]`.
 - Character Bible: [08-CHARACTER-BIBLE.md](08-CHARACTER-BIBLE.md); decisioni: [07-DECISIONS.md](07-DECISIONS.md)
 - **Qualità grafica**: vedi [05-ART-UPGRADE-PLAN.md](05-ART-UPGRADE-PLAN.md) (ART-0 → ART-3)
 - **Dinamiche di gioco, abilità, nemici**: vedi [06-GAMEPLAY-DYNAMICS.md](06-GAMEPLAY-DYNAMICS.md) (GP-1 → GP-5)
@@ -137,7 +142,9 @@ Scegli un singolo pacchetto per aprire una nuova sessione mirata:
    - Livello 1-2 *Streaming Nights*, Livello 1-3 *First Steps Outside* + Boss finale del lockdown (*Blackout · Il Buffer del Lockdown*).
 4. **Task 4.2 — Mondo 2: *The First Escape* (Toscana)** ✅ *Completato*
    - Completati `world2_tiles.png`, fondale tramonto toscano, abilità Doppio Salto + Mappa Tattica, livelli `2-1` (*Tuscan Hills*), `2-2` (*Sunset Borgo*), `2-3` (*Cypress Ridge & Boss*) e Boss finale *La Sentinella del Borgo* con sblocco del Mondo 3.
-5. **Task 4.3–4.8 — Mondi 3 → 8**
-   - Un pacchetto dedicato per ciascun mondo (*Building Our World*, *Europe Adventures*, *Mountains & Trails*, *Japan Quest*, *Faraway Worlds*, *Scotland & Beyond*).
-6. **Task 5.A — Polish Mobile, Audio, PWA Offline & Test Finale Safari iPhone**
+5. **Task 4.3 — Mondo 3: *Building Our World* (Casa & Ristrutturazione)** ✅ *Completato*
+   - Completati `world3_tiles.png`, `world3_enemies.png`, parallasse e audio cantiere, abilità Martello da Cantiere (`breaker_smash`) + Blocco Progetto (`blueprint_block`), livelli `3-1` (*Blueprints & Bricks*), `3-2` (*Moving Day*), `3-3` (*Home Sweet Boss*) e Boss finale *Il Capocantiere del Caos* (`renovation_foreman`) con sblocco del Mondo 4.
+6. **Task 4.4–4.8 — Mondi 4 → 8**
+   - Un pacchetto dedicato per ciascun mondo (*Europe Adventures*, *Mountains & Trails*, *Japan Quest*, *Faraway Worlds*, *Scotland & Beyond*).
+7. **Task 5.A — Polish Mobile, Audio, PWA Offline & Test Finale Safari iPhone**
    - Service Worker offline per PWA, pagina iniziale regalo + QR Code, e **revisione finale della parte mobile / ergonomia touch / usabilità su iPhone Safari** sulla base del feedback reale da GitHub Pages.

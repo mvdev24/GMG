@@ -143,9 +143,9 @@ export class TitleScene extends Phaser.Scene {
       .text(
         cx,
         136,
-        'Mondo 1: The Beginning · Mondo 2: The First Escape (Toscana)',
+        'Mondo 1: The Beginning · Mondo 2: Toscana · Mondo 3: Building Our World',
         uiTextStyle({
-          fontSize: '14px',
+          fontSize: '13.5px',
           color: '#d9d4f2',
         }),
       )
@@ -351,8 +351,8 @@ export class TitleScene extends Phaser.Scene {
       'SPAZIO / ↑ / W       : Salta (Matteo sblocca il Doppio Salto nel Mondo 2!)',
       'TAB                  : Cambia tra Matteo e Gloria',
       'E                    : Abilità speciale (o scatta Flash Fotocamera se attivo)',
-      '   • Matteo          : Impulso Esploratore (muri segreti & blocchi nascosti)',
-      '   • Gloria          : Connessione Strategica + Mappa Tattica 3s (Mondo 2)',
+      '   • Matteo          : Impulso Esploratore + Martello da Cantiere (Mondo 3)',
+      '   • Gloria          : Connessione + Mappa Tattica (M2) + Blocco Progetto (M3)',
       'Power-Up (?)         : Scudo Luce · Flash Fotocamera · Stella Sprint',
       'Modalità Relax       : 5 ♥ e cadute nei burroni senza perdere cuori',
       'P / M · Touch        : Pausa / Audio · Controlli touch automatici su iPhone',
